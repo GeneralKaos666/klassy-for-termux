@@ -7,7 +7,7 @@
 # - Install
 
 uninstall() {
-    sudo make uninstall && echo "Uninstalled successfully!"
+    make uninstall && echo "Uninstalled successfully!"
 }
 
 ORIGINAL_DIR=$(pwd)
@@ -19,14 +19,14 @@ if [ -d "build" ]; then #uninstall any previous version first
         uninstall
     fi
     cd $ORIGINAL_DIR
-    sudo rm -rf build
+    rm -rf build
 fi
 
 cd $ORIGINAL_DIR
 mkdir build
 cd build
-cmake -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DKDE_INSTALL_USE_QT_SYS_PATHS=ON ..
+cmake -DCMAKE_INSTALL_PREFIX=$PREFIX -DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF -DKDE_INSTALL_USE_QT_SYS_PATHS=ON ..
 make -j$(nproc)
-sudo make install && echo "Installed successfully!"
+make install && echo "Installed successfully!"
 
 cd $ORIGINAL_DIR
