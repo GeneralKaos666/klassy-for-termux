@@ -9,7 +9,7 @@
 #include "breeze.h"
 #include "decorationcolors.h"
 
-namespace Breeze
+namespace Klassy
 {
 
 class SystemIconGenerator
@@ -68,7 +68,8 @@ private:
         {DecorationButtonType::KeepAbove, false, QStringLiteral("window-keep-above")},
     };
 
-    bool m_leftPanel = false;
+    TaskManagerType m_taskManagerType = TaskManagerType::IconsAndTextTaskManager;
+    Side m_taskManagerSide = SideBottom;
 };
 
 }

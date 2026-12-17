@@ -18,6 +18,8 @@
 #include "breezesettingsprovider.h"
 #include "dbusupdatenotifier.h"
 #include "geometrytools.h"
+#include "kdecorationglobals.h"
+#include "plasmatools.h"
 
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/DecorationButtonGroup>
@@ -41,7 +43,7 @@
 #include <cmath>
 #include <mutex>
 
-K_PLUGIN_FACTORY_WITH_JSON(BreezeDecoFactory, "breeze.json", registerPlugin<Breeze::Decoration>(); registerPlugin<Breeze::Button>();)
+K_PLUGIN_FACTORY_WITH_JSON(KlassyDecoFactory, "breeze.json", registerPlugin<Klassy::Decoration>(); registerPlugin<Klassy::Button>();)
 
 namespace
 {
@@ -87,10 +89,7 @@ struct CompositeShadowParams {
 
 const CompositeShadowParams s_shadowParams[] = {
     // None
-    CompositeShadowParams( // hacked in by PAM with small values except with opacity 0; this is to allow a thin window outline to be drawn without a shadow
-        QPoint(0, 4),
-        ShadowParams(QPoint(0, 0), 16, 0),
-        ShadowParams(QPoint(0, -2), 8, 0)),
+    CompositeShadowParams(),
     // Small
     CompositeShadowParams(QPoint(0, 4), ShadowParams(QPoint(0, 0), 16, 1), ShadowParams(QPoint(0, -2), 8, 0.4)),
     // Medium
@@ -104,15 +103,15 @@ const CompositeShadowParams s_shadowParams[] = {
 inline CompositeShadowParams lookupShadowParams(int size)
 {
     switch (size) {
-    case Breeze::InternalSettings::EnumShadowSize::ShadowNone:
+    case Klassy::InternalSettings::EnumShadowSize::None:
         return s_shadowParams[0];
-    case Breeze::InternalSettings::EnumShadowSize::ShadowSmall:
+    case Klassy::InternalSettings::EnumShadowSize::Small:
         return s_shadowParams[1];
-    case Breeze::InternalSettings::EnumShadowSize::ShadowMedium:
+    case Klassy::InternalSettings::EnumShadowSize::Medium:
         return s_shadowParams[2];
-    case Breeze::InternalSettings::EnumShadowSize::ShadowLarge:
+    case Klassy::InternalSettings::EnumShadowSize::Large:
         return s_shadowParams[3];
-    case Breeze::InternalSettings::EnumShadowSize::ShadowVeryLarge:
+    case Klassy::InternalSettings::EnumShadowSize::VeryLarge:
         return s_shadowParams[4];
     default:
         // Fallback to the Large size.
@@ -121,10 +120,12 @@ inline CompositeShadowParams lookupShadowParams(int size)
 }
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 KSharedConfig::Ptr Decoration::s_kdeGlobalConfig = KSharedConfig::Ptr();
+Side g_taskManagerSide = SideBottom;
+TaskManagerType g_taskManagerType = TaskManagerType::IconsAndTextTaskManager;
 
 using KDecoration3::ColorGroup;
 using KDecoration3::ColorRole;
@@ -133,33 +134,27 @@ static std::mutex g_setGlobalLookAndFeelOptionsMutex;
 
 // cached shadow values
 static int g_sDecoCount = 0;
-static int g_shadowSizeEnum = InternalSettings::EnumShadowSize::ShadowLarge;
-static int g_shadowStrength = 255;
-static QColor g_shadowColor = Qt::black;
+static int g_shadowSizeEnumActive = InternalSettings::EnumShadowSize::Large;
+static int g_shadowStrengthActive = 255;
+static QColor g_shadowColorActive = Qt::black;
+static int g_shadowSizeEnumInactive = InternalSettings::EnumShadowSize::Large;
+static int g_shadowStrengthInactive = 128;
+static QColor g_shadowColorInactive = Qt::black;
 static qreal g_cornerRadius = 3;
-static qreal g_systemScaleFactor = 1;
 static bool g_hasNoBorders = true;
 static bool g_roundAllCornersWhenNoBorders = false;
-static int g_windowOutlineStyleActive = 0;
-static int g_windowOutlineStyleInactive = 0;
-static QColor g_windowOutlineColorActive = Qt::black;
-static QColor g_windowOutlineColorInactive = Qt::black;
-static qreal g_windowOutlineThickness = 1;
-static qreal g_nextScale = 1;
-static bool g_windowOutlineSnapToWholePixel = true;
-static bool g_windowOutlineOverlap = false;
 static bool g_hideTitleBar = false;
-static bool g_isKeepAbove = false;
-static bool g_colorizeWindowOutlineWithButton = true;
 static std::shared_ptr<KDecoration3::DecorationShadow> g_sShadow;
 static std::shared_ptr<KDecoration3::DecorationShadow> g_sShadowInactive;
+
+static QByteArray g_taskManagerTypeAndSideUpdateUuid = QByteArray();
 
 //________________________________________________________________
 Decoration::Decoration(QObject *parent, const QVariantList &args)
     : KDecoration3::Decoration(parent, args)
     , m_animation(new QVariantAnimation(this))
     , m_shadowAnimation(new QVariantAnimation(this))
-    , m_overrideOutlineFromButtonAnimation(new QVariantAnimation(this))
+    , m_overrideWindowOutlineFromButtonAnimation(new QVariantAnimation(this))
 
 {
 #if KLASSY_DECORATION_DEBUG_MODE
@@ -233,7 +228,7 @@ QColor Decoration::titleBarSeparatorColor() const
 QColor Decoration::overriddenOutlineColorAnimateIn() const
 {
     QColor color = m_windowOutlineOverride;
-    if (m_overrideOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) {
+    if (m_overrideWindowOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) {
         auto c = window();
         QColor originalColor;
         c->isActive() ? originalColor = m_originalWindowOutlineActivePreOverride : originalColor = m_originalWindowOutlineInactivePreOverride;
@@ -250,23 +245,23 @@ QColor Decoration::overriddenOutlineColorAnimateIn() const
 
 QColor Decoration::overriddenOutlineColorAnimateOut(const QColor &destinationColor)
 {
-    if (m_overrideOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) {
+    if (m_overrideWindowOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) {
         auto c = window();
         QColor originalColor;
         c->isActive() ? originalColor = m_originalWindowOutlineActivePreOverride : originalColor = m_originalWindowOutlineInactivePreOverride;
 
         if (originalColor.isValid() && destinationColor.isValid()) {
-            if (m_overrideOutlineAnimationProgress == 1)
+            if (qFuzzyCompare(m_overrideOutlineAnimationProgress, 1.0))
                 m_animateOutOverriddenWindowOutline = false;
             return KColorUtils::mix(originalColor, destinationColor, m_overrideOutlineAnimationProgress);
         } else if (originalColor.isValid()) {
             QColor color = originalColor;
             color.setAlphaF(originalColor.alphaF() * (1.0 - m_overrideOutlineAnimationProgress));
-            if (m_overrideOutlineAnimationProgress == 1)
+            if (qFuzzyCompare(m_overrideOutlineAnimationProgress, 1.0))
                 m_animateOutOverriddenWindowOutline = false;
             return color;
         } else {
-            if (m_overrideOutlineAnimationProgress == 1)
+            if (qFuzzyCompare(m_overrideOutlineAnimationProgress, 1.0))
                 m_animateOutOverriddenWindowOutline = false;
             return QColor();
         }
@@ -282,20 +277,18 @@ QColor Decoration::fontColor(bool returnNonAnimatedColor) const
     auto c = window();
 
     if (m_animation->state() == QAbstractAnimation::Running && !returnNonAnimatedColor) {
-        return KColorUtils::mix(m_decorationColors->inactive()->titleBarText, m_decorationColors->active()->titleBarText);
+        return KColorUtils::mix(m_decorationColors->inactive()->titleBarText, m_decorationColors->active()->titleBarText, m_animation->currentValue().toReal());
     } else {
         return c->isActive() ? m_decorationColors->active()->titleBarText : m_decorationColors->inactive()->titleBarText;
     }
 }
 
 //________________________________________________________________
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
 bool Decoration::init()
-#else
-void Decoration::init()
-#endif
 {
     auto c = window();
+
+    m_isRightToLeft = (QGuiApplication::layoutDirection() == Qt::LayoutDirection::RightToLeft);
 
     reconfigureMain(true);
     
@@ -314,18 +307,20 @@ void Decoration::init()
     m_shadowAnimation->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_shadowAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_shadowOpacity = value.toReal();
-        if (m_shadowAnimation->state() == QAbstractAnimation::Running)
+        if (m_shadowAnimation->state() == QAbstractAnimation::Running) {
+            updateWindowOutline();
             updateShadow();
+        }
     });
 
-    m_overrideOutlineFromButtonAnimation->setStartValue(0.0);
-    m_overrideOutlineFromButtonAnimation->setEndValue(1.0);
-    m_overrideOutlineFromButtonAnimation->setEasingCurve(QEasingCurve::InOutQuad);
+    m_overrideWindowOutlineFromButtonAnimation->setStartValue(0.0);
+    m_overrideWindowOutlineFromButtonAnimation->setEndValue(1.0);
+    m_overrideWindowOutlineFromButtonAnimation->setEasingCurve(QEasingCurve::InOutQuad);
 
-    connect(m_overrideOutlineFromButtonAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+    connect(m_overrideWindowOutlineFromButtonAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
         m_overrideOutlineAnimationProgress = value.toReal();
-        if (m_overrideOutlineFromButtonAnimation->state() == QAbstractAnimation::Running)
-            updateShadow(false, true, true);
+        if (m_overrideWindowOutlineFromButtonAnimation->state() == QAbstractAnimation::Running)
+            updateWindowOutline(true);
     });
 
     // use DBus connection to update on Klassy configuration change
@@ -338,62 +333,41 @@ void Decoration::init()
                  this,
                  SLOT(reconfigure()));
 
-    // Implement tablet mode DBus connection
-    dbus.connect(QStringLiteral("org.kde.KWin"),
-                 QStringLiteral("/org/kde/KWin"),
-                 QStringLiteral("org.kde.KWin.TabletModeManager"),
-                 QStringLiteral("tabletModeChanged"),
-                 QStringLiteral("b"),
-                 this,
-                 SLOT(onTabletModeChanged(bool)));
-
-    auto message = QDBusMessage::createMethodCall(QStringLiteral("org.kde.KWin"),
-                                                  QStringLiteral("/org/kde/KWin"),
-                                                  QStringLiteral("org.freedesktop.DBus.Properties"),
-                                                  QStringLiteral("Get"));
-    message.setArguments({QStringLiteral("org.kde.KWin.TabletModeManager"), QStringLiteral("tabletMode")});
-    auto call = new QDBusPendingCallWatcher(dbus.asyncCall(message), this);
-    connect(call, &QDBusPendingCallWatcher::finished, this, [this, call]() {
-        QDBusPendingReply<QVariant> reply = *call;
-        if (!reply.isError()) {
-            onTabletModeChanged(reply.value().toBool());
-        }
-
-        call->deleteLater();
-    });
-
     updateTitleBar();
     auto s = settings();
     connect(s.get(), &KDecoration3::DecorationSettings::borderSizeChanged, this, &Decoration::recalculateBorders);
-    connect(s.get(), &KDecoration3::DecorationSettings::borderSizeChanged, this, &Decoration::updateBlur); // for the case when a border with transparency
 
     // a change in font might cause the borders to change
     connect(s.get(), &KDecoration3::DecorationSettings::fontChanged, this, &Decoration::recalculateBorders);
-    connect(s.get(), &KDecoration3::DecorationSettings::fontChanged, this, &Decoration::updateBlur); // for the case when a border with transparency
     connect(s.get(), &KDecoration3::DecorationSettings::spacingChanged, this, &Decoration::recalculateBorders);
-    connect(s.get(), &KDecoration3::DecorationSettings::spacingChanged, this, &Decoration::updateBlur); // for the case when a border with transparency
 
     // color cache update
     // The slot will only update if the UUID has changed, hence preventing unnecessary multiple colour cache updates
     connect(&g_dBusUpdateNotifier, &DBusUpdateNotifier::decorationSettingsUpdate, this, &Decoration::generateDecorationColorsOnDecorationColorSettingsUpdate);
     connect(&g_dBusUpdateNotifier, &DBusUpdateNotifier::systemColorSchemeUpdate, this, &Decoration::generateDecorationColorsOnSystemColorSettingsUpdate);
     connect(&g_dBusUpdateNotifier, &DBusUpdateNotifier::systemIconsUpdate, this, [this]() {
-        if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme) {
+        if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::SystemIconTheme) {
             Q_EMIT reconfigured(); // this will trigger Button::reconfigure
         }
+        update(titleBar());
     });
     connect(c, &KDecoration3::DecoratedWindow::paletteChanged, this, &Decoration::generateDecorationColorsOnClientPaletteUpdate);
+    connect(&g_dBusUpdateNotifier, &DBusUpdateNotifier::appletSettingsUpdate, this, &Decoration::updateTaskManagerTypeAndSide);
 
     // buttons
     connect(s.get(), &KDecoration3::DecorationSettings::spacingChanged, this, &Decoration::updateButtonsGeometryDelayed);
     connect(s.get(), &KDecoration3::DecorationSettings::decorationButtonsLeftChanged, this, &Decoration::updateButtonsGeometryDelayed);
     connect(s.get(), &KDecoration3::DecorationSettings::decorationButtonsRightChanged, this, &Decoration::updateButtonsGeometryDelayed);
     connect(s.get(), &KDecoration3::DecorationSettings::onAllDesktopsAvailableChanged, this, &Decoration::updateButtonsGeometryDelayed);
+#if KDECORATION_VERSION >= KDECORATION_VERSION_CHECK(6, 7, 0) // workaround for strange linking error on Plasma 6.6.2
+    connect(c, &KDecoration3::DecoratedWindow::excludeFromCaptureChanged, this, &Decoration::updateButtonsGeometryDelayed);
+#endif
 
     // full reconfiguration
     connect(s.get(), &KDecoration3::DecorationSettings::reconfigured, this, &Decoration::reconfigure);
     connect(s.get(), &KDecoration3::DecorationSettings::reconfigured, this, &Decoration::updateButtonsGeometryDelayed);
 
+    connect(c, &KDecoration3::DecoratedWindow::activeChanged, this, &Decoration::recalculateBorders);
     connect(c, &KDecoration3::DecoratedWindow::adjacentScreenEdgesChanged, this, &Decoration::recalculateBorders);
     connect(c, &KDecoration3::DecoratedWindow::maximizedHorizontallyChanged, this, &Decoration::recalculateBorders);
     connect(c, &KDecoration3::DecoratedWindow::maximizedVerticallyChanged, this, &Decoration::recalculateBorders);
@@ -405,7 +379,7 @@ void Decoration::init()
     });
     connect(c, &KDecoration3::DecoratedWindow::keepAboveChanged, this, [this]() {
         if (m_internalSettings->colorizeWindowOutlineWithButton()) {
-            updateShadow(false, true, false);
+            updateWindowOutline(true);
         }
     });
     connect(c, &KDecoration3::DecoratedWindow::keepBelowChanged, this, &Decoration::recalculateBorders); // in case EnumHideTitleBar::KeptBehind
@@ -428,13 +402,12 @@ void Decoration::init()
     connect(c, &KDecoration3::DecoratedWindow::adjacentScreenEdgesChanged, this, &Decoration::updateButtonsGeometry);
     connect(c, &KDecoration3::DecoratedWindow::shadedChanged, this, &Decoration::updateButtonsGeometry);
 
+    connect(c, &KDecoration3::DecoratedWindow::scaleChanged, this, &Decoration::updateScale);
     connect(c, &KDecoration3::DecoratedWindow::nextScaleChanged, this, &Decoration::updateNextScale);
 
     createButtons();
     updateShadow();
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     return true;
-#endif
 }
 
 //________________________________________________________________
@@ -442,31 +415,25 @@ void Decoration::updateTitleBar()
 {
     auto c = window();
 
-    const bool maximized = isMaximized();
     qreal width, height, x, y;
-    qreal scale = c->nextScale();
-    qreal scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding;
-    scaledTitleBarTopBottomMargins(scale, scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding);
 
-    qreal scaledTitleBarLeftMargin, scaledTitleBarRightMargin;
-    scaledTitleBarSideMargins(scale, scaledTitleBarLeftMargin, scaledTitleBarRightMargin);
-
-    qreal borderTop = nextState()->borders().top();
+    qreal borderTop = this->borderTop();
 
     // prevents resize handles appearing in button at top window edge for large full-height buttons
     if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight
         && !(m_internalSettings->drawBorderOnMaximizedWindows() && (c->isMaximizedVertically() || c->adjacentScreenEdges().testFlag(Qt::TopEdge)))) {
-        width = maximized ? c->width() : c->width() - scaledTitleBarLeftMargin - scaledTitleBarRightMargin;
+        width = c->width();
         height = borderTop;
-        x = maximized ? 0 : scaledTitleBarLeftMargin;
+        x = 0;
         y = 0;
 
     } else {
         // for smaller circular buttons increase the resizable area
-        width = maximized ? c->width() : c->width() - scaledTitleBarLeftMargin - scaledTitleBarRightMargin;
-        height = (maximized || isTopEdge()) ? borderTop : borderTop - scaledTitleBarTopMargin;
-        x = maximized ? 0 : scaledTitleBarLeftMargin;
-        y = (maximized || isTopEdge()) ? 0 : scaledTitleBarTopMargin;
+        const bool maximizedHorizontally = isMaximizedHorizontally();
+        width = maximizedHorizontally ? c->width() : c->width() - this->scaledTitleBarLeftMargin(false) - this->scaledTitleBarRightMargin(false);
+        height = (isMaximizedVertically() || isTopEdge()) ? borderTop : borderTop - m_scaledTitleBarTopMargin;
+        x = maximizedHorizontally ? 0 : m_scaledTitleBarLeftMargin;
+        y = (isMaximizedVertically() || isTopEdge()) ? 0 : m_scaledTitleBarTopMargin;
     }
 
     setTitleBar(QRectF(x, y, width, height));
@@ -484,6 +451,7 @@ void Decoration::updateAnimationState()
         }
 
     } else {
+        updateWindowOutline();
         updateShadow();
     }
 
@@ -500,90 +468,115 @@ void Decoration::updateAnimationState()
 }
 
 // For overriding thin window outline with button colour
-void Decoration::updateOverrideOutlineFromButtonAnimationState()
+void Decoration::updateOverrideWindowOutlineFromButtonAnimationState()
 {
-    if (m_overrideOutlineFromButtonAnimation->duration() > 0) {
-        m_overrideOutlineFromButtonAnimation->setDirection(QAbstractAnimation::Forward);
-        m_overrideOutlineFromButtonAnimation->setEasingCurve(QEasingCurve::InOutQuad);
-        if (m_overrideOutlineFromButtonAnimation->state() != QAbstractAnimation::Running)
-            m_overrideOutlineFromButtonAnimation->start();
+    if (m_overrideWindowOutlineFromButtonAnimation->duration() > 0) {
+        m_overrideWindowOutlineFromButtonAnimation->setDirection(QAbstractAnimation::Forward);
+        m_overrideWindowOutlineFromButtonAnimation->setEasingCurve(QEasingCurve::InOutQuad);
+        if (m_overrideWindowOutlineFromButtonAnimation->state() != QAbstractAnimation::Running)
+            m_overrideWindowOutlineFromButtonAnimation->start();
 
     } else {
-        updateShadow(false, true, true);
+        updateWindowOutline(true);
     }
 }
 
 //________________________________________________________________
-qreal Decoration::borderSize(bool bottom, qreal scale) const
+void Decoration::setScaledBorderSizes(const bool nextScale)
 {
+    auto c = window();
+    qreal scale = nextScale ? c->nextScale() : c->scale();
+
+    qreal &scaledBorderLeftRight = nextScale ? m_scaledBorderLeftRightNext : m_scaledBorderLeftRight;
+    qreal &scaledBorderBottom = nextScale ? m_scaledBorderBottomNext : m_scaledBorderBottom;
+
     const int baseSize = m_smallSpacing;
-    int borderSize;
+
     if (m_internalSettings && (m_internalSettings->exceptionBorder())) {
         switch (m_internalSettings->borderSize()) {
         case InternalSettings::EnumBorderSize::None:
-            borderSize = 0;
+            scaledBorderLeftRight = 0;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::NoSides:
-            borderSize = bottom ? qMax(4, baseSize) : 0;
+            scaledBorderLeftRight = 0;
+            scaledBorderBottom = qMax(4, baseSize);
             break;
         default:
         case InternalSettings::EnumBorderSize::Tiny:
-            borderSize = bottom ? qMax(4, baseSize) : baseSize;
+            scaledBorderLeftRight = baseSize;
+            scaledBorderBottom = qMax(4, baseSize);
             break;
         case InternalSettings::EnumBorderSize::Normal:
-            borderSize = baseSize * 2;
+            scaledBorderLeftRight = baseSize * 2;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::Large:
-            borderSize = baseSize * 3;
+            scaledBorderLeftRight = baseSize * 3;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::VeryLarge:
-            borderSize = baseSize * 4;
+            scaledBorderLeftRight = baseSize * 4;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::Huge:
-            borderSize = baseSize * 5;
+            scaledBorderLeftRight = baseSize * 5;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::VeryHuge:
-            borderSize = baseSize * 6;
+            scaledBorderLeftRight = baseSize * 6;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case InternalSettings::EnumBorderSize::Oversized:
-            borderSize = baseSize * 10;
+            scaledBorderLeftRight = baseSize * 10;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         }
 
     } else {
         switch (settings()->borderSize()) {
         case KDecoration3::BorderSize::None:
-            borderSize = 0;
+            scaledBorderLeftRight = 0;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::NoSides:
-            borderSize = bottom ? qMax(4, baseSize) : 0;
+            scaledBorderLeftRight = 0;
+            scaledBorderBottom = qMax(4, baseSize);
             break;
         default:
         case KDecoration3::BorderSize::Tiny:
-            borderSize = bottom ? qMax(4, baseSize) : baseSize;
+            scaledBorderLeftRight = baseSize;
+            scaledBorderBottom = qMax(4, baseSize);
             break;
         case KDecoration3::BorderSize::Normal:
-            borderSize = baseSize * 2;
+            scaledBorderLeftRight = baseSize * 2;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::Large:
-            borderSize = baseSize * 3;
+            scaledBorderLeftRight = baseSize * 3;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::VeryLarge:
-            borderSize = baseSize * 4;
+            scaledBorderLeftRight = baseSize * 4;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::Huge:
-            borderSize = baseSize * 5;
+            scaledBorderLeftRight = baseSize * 5;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::VeryHuge:
-            borderSize = baseSize * 6;
+            scaledBorderLeftRight = baseSize * 6;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         case KDecoration3::BorderSize::Oversized:
-            borderSize = baseSize * 10;
+            scaledBorderLeftRight = baseSize * 10;
+            scaledBorderBottom = scaledBorderLeftRight;
             break;
         }
     }
 
-    return KDecoration3::snapToPixelGrid(borderSize, scale);
+    scaledBorderLeftRight = KDecoration3::snapToPixelGrid(scaledBorderLeftRight, scale);
+    scaledBorderBottom = KDecoration3::snapToPixelGrid(scaledBorderBottom, scale);
 }
 
 //________________________________________________________________
@@ -596,6 +589,7 @@ void Decoration::reconfigureMain(const bool noUpdateShadow)
 
     QPalette clientPalette = c->palette();
     updateDecorationColors(clientPalette);
+    updateTaskManagerTypeAndSide();
 
     s_kdeGlobalConfig->reparseConfiguration();
     // settings()->smallSpacing() was used to scale on X11 and usually 2 on Wayland but not always and varies on X11, depending on font size
@@ -614,15 +608,24 @@ void Decoration::reconfigureMain(const bool noUpdateShadow)
 
     setScaledCornerRadius();
 
-    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeFullHeightRectangle
-        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeFullHeightRoundedRectangle
-        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle
-        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped)
+    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::FullHeightRectangle
+        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::FullHeightRoundedRectangle
+        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangle
+        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped)
         m_buttonBackgroundType = ButtonBackgroundType::FullHeight;
     else
         m_buttonBackgroundType = ButtonBackgroundType::Small;
 
-    calculateIconSizes();
+    setScaledBorderSizes(false);
+    setScaledBorderSizes(true);
+
+    setScaledTitleBarMargins(false);
+    setScaledTitleBarMargins(true);
+
+    setScaledIconSizes(false);
+    setScaledIconSizes(true);
+
+    setScaledButtonDimensions();
 
     const KConfigGroup cg(s_kdeGlobalConfig, QStringLiteral("KDE"));
     QString lookAndFeelPackage = cg.readEntry(QStringLiteral("LookAndFeelPackage"));
@@ -637,11 +640,11 @@ void Decoration::reconfigureMain(const bool noUpdateShadow)
             animationsDurationFactorRelativeSystem = 1 / ((m_internalSettings->animationsSpeedRelativeSystem() + 2) / 2.0f);
         m_animation->setDuration(cg.readEntry(QStringLiteral("AnimationDurationFactor"), 1.0f) * 150.0f * animationsDurationFactorRelativeSystem);
         m_shadowAnimation->setDuration(m_animation->duration());
-        m_overrideOutlineFromButtonAnimation->setDuration(m_animation->duration());
+        m_overrideWindowOutlineFromButtonAnimation->setDuration(m_animation->duration());
     } else {
         m_animation->setDuration(0);
         m_shadowAnimation->setDuration(0);
-        m_overrideOutlineFromButtonAnimation->setDuration(0);
+        m_overrideWindowOutlineFromButtonAnimation->setDuration(0);
     }
 
     // borders
@@ -799,35 +802,57 @@ void Decoration::setGlobalLookAndFeelOptions(QString lookAndFeelPackageName)
         m_internalSettings->save();
 
         QString presetToLoad;
+        QStringList klassyLookAndFeels = {QStringLiteral("org.kde.klassydarkleftpanel.desktop"),
+                                          QStringLiteral("org.kde.klassylightleftpanel.desktop"),
+                                          QStringLiteral("org.kde.klassydarkbottompanel.desktop"),
+                                          QStringLiteral("org.kde.klassylightbottompanel.desktop")};
 
-        if (lookAndFeelPackageName == QStringLiteral("org.kde.klassykitedarkleftpanel.desktop")) {
-            if (lookAndFeelSet == QStringLiteral("org.kde.klassykitelightleftpanel.desktop")
-                && m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleKite) {
-                return;
+        bool regenerateIconsOnly = false;
+        // load Klassy preset if it is first time applying Klassy Global Theme
+        if (klassyLookAndFeels.contains(lookAndFeelPackageName)) {
+            if (!klassyLookAndFeels.contains(lookAndFeelSet)) {
+                presetToLoad = QStringLiteral("Cairn");
+            } else if (lookAndFeelPackageName.contains(QStringLiteral("bottom"))) {
+                if (lookAndFeelSet.contains(QStringLiteral("left"))) {
+                    regenerateIconsOnly = true;
+                }
+            } else if (lookAndFeelPackageName.contains(QStringLiteral("left"))) {
+                if (lookAndFeelSet.contains(QStringLiteral("bottom"))) {
+                    regenerateIconsOnly = true;
+                }
             }
-            presetToLoad = QStringLiteral("Kite");
-        } else if (lookAndFeelPackageName == QStringLiteral("org.kde.klassykitelightleftpanel.desktop")) {
-            if (lookAndFeelSet == QStringLiteral("org.kde.klassykitedarkleftpanel.desktop")
-                && m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleKite) {
-                return;
-            }
-            presetToLoad = QStringLiteral("Kite");
-        } else if (lookAndFeelPackageName == QStringLiteral("org.kde.klassykitedarkbottompanel.desktop")) {
-            if (lookAndFeelSet == QStringLiteral("org.kde.klassykitelightbottompanel.desktop")
-                && m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSuessigKite) {
-                return;
-            }
-            presetToLoad = QStringLiteral("SuessigKite");
-        } else if (lookAndFeelPackageName == QStringLiteral("org.kde.klassykitelightbottompanel.desktop")) {
-            if (lookAndFeelSet == QStringLiteral("org.kde.klassykitedarkbottompanel.desktop")
-                && m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSuessigKite) {
-                return;
-            }
-            presetToLoad = QStringLiteral("SuessigKite");
         }
 
-        if (!presetToLoad.isEmpty()) { // if matching look-and-feel-package, load the associated Klassy window decoration preset
-            system("klassy-settings -w \"" + presetToLoad.toUtf8() + "\" &");
+        if (!presetToLoad.isEmpty()) { // if switching from a non-Klassy theme, load the associated Klassy window decoration preset
+            QTimer::singleShot(3000, [presetToLoad]() {
+                system("klassy-settings -w \"" + presetToLoad.toUtf8() + "\" &");
+            });
+        } else if (regenerateIconsOnly) {
+            QTimer::singleShot(3000, []() {
+                system("klassy-settings -g &");
+            }); // otherwise if Klassy already, and not just switching light/dark, then regenerate the icons only
+        }
+    }
+}
+
+void Decoration::updateTaskManagerTypeAndSide(QByteArray uuid)
+{
+    if (uuid.isEmpty()) {
+        if (g_taskManagerTypeAndSideUpdateUuid.isEmpty()) {
+            g_taskManagerTypeAndSideUpdateUuid = "1";
+            PlasmaTools::taskManagerTypeAndSide(g_taskManagerType, g_taskManagerSide);
+            m_taskManagerType = g_taskManagerType;
+            m_taskManagerSide = g_taskManagerSide;
+        }
+    } else {
+        if (g_taskManagerTypeAndSideUpdateUuid != uuid) {
+            g_taskManagerTypeAndSideUpdateUuid = uuid;
+            PlasmaTools::taskManagerTypeAndSide(g_taskManagerType, g_taskManagerSide);
+        }
+        if (m_taskManagerSide != g_taskManagerSide || m_taskManagerType != g_taskManagerType) {
+            m_taskManagerSide = g_taskManagerSide;
+            m_taskManagerType = g_taskManagerType;
+            update(titleBar());
         }
     }
 }
@@ -838,24 +863,22 @@ void Decoration::recalculateBorders()
     auto c = window();
     auto s = settings();
     qreal scale = c->nextScale();
-    qreal scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding;
-    scaledTitleBarTopBottomMargins(scale, scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding);
 
     // left, right and bottom borders
-    const qreal left = isLeftEdge() ? 0 : borderSize(false, scale);
-    const qreal right = isRightEdge() ? 0 : borderSize(false, scale);
-    const qreal bottom = (c->isShaded() || isBottomEdge()) ? 0 : borderSize(true, scale);
+    const qreal left = isLeftEdge() ? 0 : m_scaledBorderLeftRightNext;
+    const qreal right = isRightEdge() ? 0 : m_scaledBorderLeftRightNext;
+    const qreal bottom = (c->isShaded() || isBottomEdge()) ? 0 : m_scaledBorderBottomNext;
 
     qreal top = 0;
     if (hideTitleBar()) {
         top = bottom;
     } else {
         QFontMetrics fm(s->font());
-        top += KDecoration3::snapToPixelGrid(qMax(qreal(fm.height()), m_smallButtonPaddedSize), scale);
+        top += KDecoration3::snapToPixelGrid(qMax(qreal(fm.height()), m_scaledSmallButtonPaddedSizeNext), scale);
 
         // padding below
-        top += titleBarSeparatorHeight(scale);
-        top += scaledTitleBarTopMargin + scaledTitleBarBottomMargin;
+        top += scaledTitleBarSeparatorHeight(true);
+        top += m_scaledTitleBarTopMarginNext + m_scaledTitleBarBottomMarginNext;
     }
 
     setBorders(QMarginsF(left, top, right, bottom));
@@ -868,7 +891,7 @@ void Decoration::recalculateBorders()
     qreal extTop = 0;
 
     // Add extended resize handles for Full-sized Rectangle highlight as they cannot overlap with larger full-sized buttons
-    if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight || scaledTitleBarTopMargin < extSize) {
+    if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight || m_scaledTitleBarTopMarginNext < extSize) {
         if (!isMaximizedVertically())
             extTop = extSize;
     }
@@ -887,49 +910,42 @@ void Decoration::recalculateBorders()
             extLeft = extSize;
             extRight = extSize;
         } else {
-            qreal scaledTitleBarLeftMargin, scaledTitleBarRightMargin;
-            scaledTitleBarSideMargins(scale, scaledTitleBarLeftMargin, scaledTitleBarRightMargin);
-
-            if (scaledTitleBarLeftMargin < extSize)
+            if (scaledTitleBarLeftMargin(true) < extSize)
                 extLeft = extSize;
-            if (scaledTitleBarRightMargin < extSize)
+            if (scaledTitleBarRightMargin(true) < extSize)
                 extRight = extSize;
         }
     }
 
     setResizeOnlyBorders(QMarginsF(extLeft, extTop, extRight, extBottom));
 
-#if KDECORATION_VERSION >= KDECORATION_VERSION_CHECK(6, 5, 0)
     // set clipped corners
     qreal bottomLeftRadius = 0;
     qreal bottomRightRadius = 0;
     qreal topLeftRadius = 0;
     qreal topRightRadius = 0;
 
-    if (hasNoBorders() && m_internalSettings->roundAllCornersWhenNoBorders()) {
-        if (!isBottomEdge()) {
-            if (!isLeftEdge()) {
-                bottomLeftRadius = m_scaledCornerRadius;
-            }
-            if (!isRightEdge()) {
-                bottomRightRadius = m_scaledCornerRadius;
-            }
+    if (!isBottomEdge() && !(hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+        if (!isLeftEdge()) {
+            bottomLeftRadius = m_scaledCornerRadius;
         }
+        if (!isRightEdge()) {
+            bottomRightRadius = m_scaledCornerRadius;
+        }
+    }
 
-        if (hideTitleBar()) {
-            if (!isTopEdge()) {
-                if (!isLeftEdge()) {
-                    topLeftRadius = m_scaledCornerRadius;
-                }
-                if (!isRightEdge()) {
-                    topRightRadius = m_scaledCornerRadius;
-                }
-            }
+    if (!isTopEdge() && !(hideTitleBar() && hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+        if (!isLeftEdge()) {
+            topLeftRadius = m_scaledCornerRadius;
+        }
+        if (!isRightEdge()) {
+            topRightRadius = m_scaledCornerRadius;
         }
     }
 
     setBorderRadius(KDecoration3::BorderRadius(topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius));
-#endif
+
+    updateWindowOutline();
 }
 
 //________________________________________________________________
@@ -951,19 +967,12 @@ void Decoration::updateButtonsGeometry()
 {
     const auto s = settings();
 
-    qreal scale = window()->nextScale();
-    qreal scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding;
-    scaledTitleBarTopBottomMargins(scale, scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding);
-
-    qreal scaledTitleBarLeftMargin, scaledTitleBarRightMargin;
-    scaledTitleBarSideMargins(scale, scaledTitleBarLeftMargin, scaledTitleBarRightMargin);
+    qreal scale = window()->scale();
 
     // adjust button position
     qreal bHeightNormal;
     qreal bWidthLeft = 0;
     qreal bWidthRight = 0;
-    qreal bWidthMarginLeft = 0;
-    qreal bWidthMarginRight = 0;
     qreal verticalIconOffsetNormal = 0;
     qreal bHeightMenuGrouped = 0; // used only for the menu button with Integrated rounded rectangle, grouped
     qreal verticalIconOffsetMenuGrouped = 0; // used only for the menu button with Integrated rounded rectangle, grouped
@@ -971,79 +980,75 @@ void Decoration::updateButtonsGeometry()
     qreal horizontalIconOffsetLeftFullHeightClose = 0;
     qreal horizontalIconOffsetRightButtons = 0;
     qreal horizontalIconOffsetRightFullHeightClose = 0;
-    qreal buttonTopMargin = scaledTitleBarTopMargin;
-    qreal buttonSpacingLeft = 0;
-    qreal buttonSpacingRight = 0;
-    qreal titleBarSeparatorHeight = this->titleBarSeparatorHeight(scale);
-    qreal captionHeight = this->captionHeight(true, scaledTitleBarTopMargin, scaledTitleBarBottomMargin);
+    qreal scaledTitleBarSeparatorHeight = this->scaledTitleBarSeparatorHeight(false);
+    qreal captionHeight = this->captionHeight();
 
     if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight) {
-        bHeightNormal = nextState()->borders().top();
-        bHeightNormal = qMax(bHeightNormal - titleBarSeparatorHeight, 0.0);
-        if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle
-            || internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
-            if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
+        bHeightNormal = borderTop();
+        bHeightNormal = qMax(bHeightNormal - scaledTitleBarSeparatorHeight, 0.0);
+        if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangle
+            || internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
+            if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
                 bHeightMenuGrouped = bHeightNormal;
             }
-            bHeightNormal = qMax(bHeightNormal - scaledIntegratedRoundedRectangleBottomPadding, 0.0);
+            bHeightNormal = qMax(bHeightNormal - m_scaledIntegratedRoundedRectangleBottomPadding, 0.0);
 
             qreal shiftUpWithOutline = 0; // how much to shift up the icon to appear more centred - only do when there is a colorizeWindowOutlineWithButton
                                           // or not window outline none/shadow
             if (!window()->isMaximized()
                 && (((m_internalSettings->showOutlineOnHover(true) || m_internalSettings->showOutlineOnHover(false))
                      && (m_internalSettings->colorizeWindowOutlineWithButton()
-                         || !((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone
-                               || m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineShadowColor)
-                              && (m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone
-                                  || m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineShadowColor))))
+                         || !((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::None
+                               || m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::ShadowColor)
+                              && (m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::None
+                                  || m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::ShadowColor))))
                     || ((m_internalSettings->showOutlineNormally(true) || m_internalSettings->showOutlineNormally(false))
-                        && !((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone
-                              || m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineShadowColor)
-                             && (m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone
-                                 || m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineShadowColor))))) {
+                        && !((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::None
+                              || m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::ShadowColor)
+                             && (m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::None
+                                 || m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::ShadowColor))))) {
                 shiftUpWithOutline = PenWidth::Symbol;
                 if (KWindowSystem::isPlatformX11()) {
                     shiftUpWithOutline *= m_systemScaleFactorX11;
                 }
             }
             verticalIconOffsetNormal =
-                buttonTopMargin + qreal(captionHeight - m_smallButtonPaddedSize - scaledIntegratedRoundedRectangleBottomPadding - shiftUpWithOutline) / 2;
-            if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
-                verticalIconOffsetMenuGrouped = buttonTopMargin + qreal(captionHeight - m_smallButtonPaddedSize) / 2;
+                m_scaledTitleBarTopMargin + qreal(captionHeight - m_scaledIconSize - m_scaledIntegratedRoundedRectangleBottomPadding - shiftUpWithOutline) / 2;
+            if (internalSettings()->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
+                verticalIconOffsetMenuGrouped = m_scaledTitleBarTopMargin + qreal(captionHeight - m_scaledIconSize) / 2;
             }
         } else {
             // do not pixel grid snap icon offsets -- the icon gets snapped at the end anyway, and this keeps icons centred
-            verticalIconOffsetNormal = buttonTopMargin + qreal(captionHeight - m_smallButtonPaddedSize) / 2;
+            verticalIconOffsetNormal = m_scaledTitleBarTopMargin + qreal(captionHeight - m_scaledIconSize) / 2;
         }
 
-        buttonSpacingLeft = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->fullHeightButtonSpacingLeft(), scale);
-        buttonSpacingRight = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->fullHeightButtonSpacingRight(), scale);
-
-        bWidthMarginLeft = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->fullHeightButtonWidthMarginLeft(), scale);
-        bWidthMarginRight = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->fullHeightButtonWidthMarginRight(), scale);
-        bWidthLeft = m_smallButtonPaddedSize + bWidthMarginLeft;
-        bWidthRight = m_smallButtonPaddedSize + bWidthMarginRight;
+        bWidthLeft = m_scaledIconSize + m_scaledButtonWidthMarginLeft * 2;
+        bWidthRight = m_scaledIconSize + m_scaledButtonWidthMarginRight * 2;
 
         // do not pixel grid snap icon offsets -- the icon gets snapped at the end anyway, and this keeps icons centred
-        horizontalIconOffsetLeftButtons = bWidthMarginLeft / 2;
-        horizontalIconOffsetRightButtons = bWidthMarginRight / 2;
+        horizontalIconOffsetLeftButtons = m_scaledButtonWidthMarginLeft;
+        horizontalIconOffsetRightButtons = m_scaledButtonWidthMarginRight;
     } else {
-        bHeightNormal = captionHeight + (isTopEdge() ? buttonTopMargin : 0);
+        qreal bWidthMargin = (m_scaledSmallButtonPaddedSize - m_scaledIconSize) / 2;
+
+        bHeightNormal = captionHeight + (isTopEdge() ? m_scaledTitleBarTopMargin : 0);
         // do not pixel grid snap icon offsets -- the icon gets snapped at the end anyway, and this keeps icons centred
-        verticalIconOffsetNormal = (isTopEdge() ? buttonTopMargin : 0) + qreal(captionHeight - m_smallButtonPaddedSize);
+        verticalIconOffsetNormal = (isTopEdge() ? m_scaledTitleBarTopMargin : 0) + captionHeight - m_scaledSmallButtonPaddedSize + bWidthMargin;
 
-        buttonSpacingLeft = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->buttonSpacingLeft(), scale);
-        buttonSpacingRight = KDecoration3::snapToPixelGrid(m_x11Scale * m_internalSettings->buttonSpacingRight(), scale);
+        bWidthLeft = m_scaledSmallButtonPaddedSize;
+        bWidthRight = m_scaledSmallButtonPaddedSize;
 
-        bWidthLeft = m_smallButtonPaddedSize;
-        bWidthRight = m_smallButtonPaddedSize;
+        horizontalIconOffsetLeftButtons = bWidthMargin;
+        horizontalIconOffsetRightButtons = bWidthMargin;
     }
 
-    int leftmostLeftVisibleIndex = -1;
-    int rightmostLeftVisibleIndex = -1;
+    int firstLeftVisibleIndex = -1;
+    int lastLeftVisibleIndex = -1;
+
     int numLeftButtons = m_leftButtons->buttons().count();
     bool menuPresentBefore = false;
     bool spacerPresentBefore = false;
+    m_leftButtonsVisible = false;
 
     for (int i = 0; i < numLeftButtons; i++) {
         Button *button = static_cast<Button *>(m_leftButtons->buttons()[i]);
@@ -1051,7 +1056,7 @@ void Decoration::updateButtonsGeometry()
         qreal bHeight = bHeightNormal;
         qreal verticalIconOffset = verticalIconOffsetNormal;
         if (button->type() == KDecoration3::DecorationButtonType::Menu) {
-            if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
+            if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
                 bHeight = bHeightMenuGrouped;
                 verticalIconOffset = verticalIconOffsetMenuGrouped;
             }
@@ -1061,16 +1066,17 @@ void Decoration::updateButtonsGeometry()
         if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight) {
             if (button->type() == KDecoration3::DecorationButtonType::Close) {
                 qreal bWidthMargin =
-                    KDecoration3::snapToPixelGrid(bWidthMarginLeft * m_internalSettings->closeFullHeightButtonWidthMarginRelative() / 100.0f, scale);
-                bWidth = m_smallButtonPaddedSize + bWidthMargin;
-                horizontalIconOffsetLeftFullHeightClose = bWidthMargin / 2;
+                    KDecoration3::snapToPixelGrid(m_scaledButtonWidthMarginLeft * m_internalSettings->closeFullHeightButtonWidthMarginRelative() / 100.0f,
+                                                  scale);
+                bWidth = m_scaledIconSize + bWidthMargin * 2;
+                horizontalIconOffsetLeftFullHeightClose = bWidthMargin;
             } else {
                 bWidth = bWidthLeft;
             }
             button->setBackgroundVisibleSize(QSizeF(bWidth, bHeight));
         } else {
             bWidth = bWidthLeft;
-            button->setBackgroundVisibleSize(QSizeF(m_smallButtonBackgroundSize, m_smallButtonBackgroundSize));
+            button->setBackgroundVisibleSize(QSizeF(m_scaledSmallButtonBackgroundSize, m_scaledSmallButtonBackgroundSize));
         }
         if (button->type() == KDecoration3::DecorationButtonType::Spacer) {
             bWidth = KDecoration3::snapToPixelGrid(bWidth * m_internalSettings->spacerButtonWidthRelative() / 100.0f, scale);
@@ -1082,34 +1088,35 @@ void Decoration::updateButtonsGeometry()
         } else {
             button->setIconOffset(QPointF(horizontalIconOffsetLeftButtons, verticalIconOffset));
         }
-        button->setSmallButtonPaddedSize(QSizeF(m_smallButtonPaddedSize, m_smallButtonPaddedSize));
-        button->setIconSize(QSizeF(m_iconSize, m_iconSize));
+        button->setScaledSmallButtonPaddedSize(QSizeF(m_scaledSmallButtonPaddedSize, m_scaledSmallButtonPaddedSize));
+        button->setScaledIconSize(QSizeF(m_scaledIconSize, m_scaledIconSize));
 
         button->setLeftButtonVisible(false);
         button->setRightButtonVisible(false);
-        button->setLeftmostLeftVisible(false);
+        m_isRightToLeft ? button->setRightmostLeftVisible(false) : button->setLeftmostLeftVisible(false);
         button->setVisibleAfterMenu(false);
         button->setVisibleBeforeMenu(false);
-        button->setRightmostLeftVisible(false);
+        m_isRightToLeft ? button->setLeftmostLeftVisible(false) : button->setRightmostLeftVisible(false);
         button->setVisibleAfterSpacer(false);
-        ;
         button->setVisibleBeforeSpacer(false);
+
         // determine leftmost left visible and rightmostLeftVisible
         if (button->isVisible() && (button->isEnabled() || button->type() == KDecoration3::DecorationButtonType::Spacer)) {
+            m_leftButtonsVisible = true;
             button->setLeftButtonVisible(true);
 
-            if (leftmostLeftVisibleIndex == -1) {
-                leftmostLeftVisibleIndex = i;
-                button->setLeftmostLeftVisible();
+            if (firstLeftVisibleIndex == -1) {
+                firstLeftVisibleIndex = i;
+                m_isRightToLeft ? button->setRightmostLeftVisible() : button->setLeftmostLeftVisible();
             }
 
             if (menuPresentBefore) {
-                button->setVisibleAfterMenu(true);
+                m_isRightToLeft ? button->setVisibleBeforeMenu() : button->setVisibleAfterMenu();
                 menuPresentBefore = false;
             }
 
             if (spacerPresentBefore) {
-                button->setVisibleAfterSpacer(true);
+                m_isRightToLeft ? button->setVisibleBeforeSpacer() : button->setVisibleAfterSpacer();
                 spacerPresentBefore = false;
             }
 
@@ -1119,25 +1126,27 @@ void Decoration::updateButtonsGeometry()
                 spacerPresentBefore = true;
             }
 
-            rightmostLeftVisibleIndex = i;
+            lastLeftVisibleIndex = i;
         }
     }
 
-    if (rightmostLeftVisibleIndex != -1) {
+    if (lastLeftVisibleIndex != -1) {
         bool menuPresentAfter = false;
         bool spacerPresentAfter = false;
-        static_cast<Button *>(m_leftButtons->buttons()[rightmostLeftVisibleIndex])->setRightmostLeftVisible();
+
+        m_isRightToLeft ? static_cast<Button *>(m_leftButtons->buttons()[lastLeftVisibleIndex])->setLeftmostLeftVisible()
+                        : static_cast<Button *>(m_leftButtons->buttons()[lastLeftVisibleIndex])->setRightmostLeftVisible();
 
         for (int i = numLeftButtons - 2; i >= 0; i--) {
             Button *button = static_cast<Button *>(m_leftButtons->buttons()[i]);
             if (button->isVisible() && (button->isEnabled() || button->type() == KDecoration3::DecorationButtonType::Spacer)) {
                 if (menuPresentAfter) {
-                    button->setVisibleBeforeMenu(true);
+                    m_isRightToLeft ? button->setVisibleAfterMenu() : button->setVisibleBeforeMenu();
                     menuPresentAfter = false;
                 }
 
                 if (spacerPresentAfter) {
-                    button->setVisibleBeforeSpacer(true);
+                    m_isRightToLeft ? button->setVisibleAfterSpacer() : button->setVisibleBeforeSpacer();
                     spacerPresentAfter = false;
                 }
 
@@ -1150,11 +1159,12 @@ void Decoration::updateButtonsGeometry()
         }
     }
 
-    int leftmostRightVisibleIndex = -1;
-    int rightmostRightVisibleIndex = -1;
+    int firstRightVisibleIndex = -1;
+    int lastRightVisibleIndex = -1;
     int numRightButtons = m_rightButtons->buttons().count();
     menuPresentBefore = false;
     spacerPresentBefore = false;
+    m_rightButtonsVisible = false;
 
     for (int i = 0; i < numRightButtons; i++) {
         Button *button = static_cast<Button *>(m_rightButtons->buttons()[i]);
@@ -1163,7 +1173,7 @@ void Decoration::updateButtonsGeometry()
         qreal verticalIconOffset = verticalIconOffsetNormal;
 
         if (button->type() == KDecoration3::DecorationButtonType::Menu) {
-            if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
+            if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
                 bHeight = bHeightMenuGrouped;
                 verticalIconOffset = verticalIconOffsetMenuGrouped;
             }
@@ -1173,16 +1183,17 @@ void Decoration::updateButtonsGeometry()
         if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight) {
             if (button->type() == KDecoration3::DecorationButtonType::Close) {
                 qreal bWidthMargin =
-                    KDecoration3::snapToPixelGrid(bWidthMarginRight * m_internalSettings->closeFullHeightButtonWidthMarginRelative() / 100.0f, scale);
-                bWidth = m_smallButtonPaddedSize + bWidthMargin;
-                horizontalIconOffsetRightFullHeightClose = bWidthMargin / 2;
+                    KDecoration3::snapToPixelGrid(m_scaledButtonWidthMarginRight * m_internalSettings->closeFullHeightButtonWidthMarginRelative() / 100.0f,
+                                                  scale);
+                bWidth = m_scaledIconSize + bWidthMargin * 2;
+                horizontalIconOffsetRightFullHeightClose = bWidthMargin;
             } else {
                 bWidth = bWidthRight;
             }
             button->setBackgroundVisibleSize(QSizeF(bWidth, bHeight));
         } else {
             bWidth = bWidthRight;
-            button->setBackgroundVisibleSize(QSizeF(m_smallButtonBackgroundSize, m_smallButtonBackgroundSize));
+            button->setBackgroundVisibleSize(QSizeF(m_scaledSmallButtonBackgroundSize, m_scaledSmallButtonBackgroundSize));
         }
         if (button->type() == KDecoration3::DecorationButtonType::Spacer) {
             bWidth = KDecoration3::snapToPixelGrid(bWidth * m_internalSettings->spacerButtonWidthRelative() / 100.0f, scale);
@@ -1194,34 +1205,34 @@ void Decoration::updateButtonsGeometry()
         } else {
             button->setIconOffset(QPointF(horizontalIconOffsetRightButtons, verticalIconOffset));
         }
-        button->setSmallButtonPaddedSize(QSizeF(m_smallButtonPaddedSize, m_smallButtonPaddedSize));
-        button->setIconSize(QSizeF(m_iconSize, m_iconSize));
+        button->setScaledSmallButtonPaddedSize(QSizeF(m_scaledSmallButtonPaddedSize, m_scaledSmallButtonPaddedSize));
+        button->setScaledIconSize(QSizeF(m_scaledIconSize, m_scaledIconSize));
 
         button->setRightButtonVisible(false);
         button->setLeftButtonVisible(false);
-        button->setLeftmostRightVisible(false);
+        m_isRightToLeft ? button->setRightmostRightVisible(false) : button->setLeftmostRightVisible(false);
         button->setVisibleAfterMenu(false);
         button->setVisibleBeforeMenu(false);
-        button->setRightmostRightVisible(false);
+        m_isRightToLeft ? button->setLeftmostRightVisible(false) : button->setRightmostRightVisible(false);
         button->setVisibleAfterSpacer(false);
-        ;
         button->setVisibleBeforeSpacer(false);
         // determine leftmost right visible and rightmostRightVisible
         if (button->isVisible() && (button->isEnabled() || button->type() == KDecoration3::DecorationButtonType::Spacer)) {
+            m_rightButtonsVisible = true;
             button->setRightButtonVisible(true);
 
-            if (leftmostRightVisibleIndex == -1) {
-                leftmostRightVisibleIndex = i;
-                button->setLeftmostRightVisible();
+            if (firstRightVisibleIndex == -1) {
+                firstRightVisibleIndex = i;
+                m_isRightToLeft ? button->setRightmostRightVisible() : button->setLeftmostRightVisible();
             }
 
             if (menuPresentBefore) {
-                button->setVisibleAfterMenu(true);
+                m_isRightToLeft ? button->setVisibleBeforeMenu() : button->setVisibleAfterMenu();
                 menuPresentBefore = false;
             }
 
             if (spacerPresentBefore) {
-                button->setVisibleAfterSpacer(true);
+                m_isRightToLeft ? button->setVisibleBeforeSpacer() : button->setVisibleAfterSpacer();
                 spacerPresentBefore = false;
             }
 
@@ -1231,25 +1242,26 @@ void Decoration::updateButtonsGeometry()
                 spacerPresentBefore = true;
             }
 
-            rightmostRightVisibleIndex = i;
+            lastRightVisibleIndex = i;
         }
     }
 
-    if (rightmostRightVisibleIndex != -1) {
+    if (lastRightVisibleIndex != -1) {
         bool menuPresentAfter = false;
         bool spacerPresentAfter = false;
-        static_cast<Button *>(m_rightButtons->buttons()[rightmostRightVisibleIndex])->setRightmostRightVisible();
+        m_isRightToLeft ? static_cast<Button *>(m_rightButtons->buttons()[lastRightVisibleIndex])->setLeftmostRightVisible()
+                        : static_cast<Button *>(m_rightButtons->buttons()[lastRightVisibleIndex])->setRightmostRightVisible();
 
         for (int i = numRightButtons - 2; i >= 0; i--) {
             Button *button = static_cast<Button *>(m_rightButtons->buttons()[i]);
             if (button->isVisible() && (button->isEnabled() || button->type() == KDecoration3::DecorationButtonType::Spacer)) {
                 if (menuPresentAfter) {
-                    button->setVisibleBeforeMenu(true);
+                    m_isRightToLeft ? button->setVisibleAfterMenu() : button->setVisibleBeforeMenu();
                     menuPresentAfter = false;
                 }
 
                 if (spacerPresentAfter) {
-                    button->setVisibleBeforeSpacer(true);
+                    m_isRightToLeft ? button->setVisibleAfterSpacer() : button->setVisibleBeforeSpacer();
                     spacerPresentAfter = false;
                 }
 
@@ -1263,59 +1275,61 @@ void Decoration::updateButtonsGeometry()
     }
 
     // left buttons
-    if (!m_leftButtons->buttons().isEmpty() && leftmostLeftVisibleIndex != -1) {
+    int &leftEdgeButtonIndex = m_isRightToLeft ? lastLeftVisibleIndex : firstLeftVisibleIndex;
+    if (!m_leftButtons->buttons().isEmpty() && leftEdgeButtonIndex != -1) {
         // spacing
-        m_leftButtons->setSpacing(buttonSpacingLeft);
+        m_leftButtons->setSpacing(m_scaledButtonSpacingLeft);
 
         // padding
         qreal vPadding;
         if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight)
             vPadding = 0;
         else
-            vPadding = isTopEdge() ? 0 : buttonTopMargin;
-        const qreal hPadding = scaledTitleBarLeftMargin;
+            vPadding = isTopEdge() ? 0 : m_scaledTitleBarTopMargin;
+        const qreal hPadding = scaledTitleBarLeftMargin(false);
 
-        auto firstButton = static_cast<Button *>(m_leftButtons->buttons()[leftmostLeftVisibleIndex]);
+        auto leftEdgeButton = static_cast<Button *>(m_leftButtons->buttons()[leftEdgeButtonIndex]);
         if (isLeftEdge()) {
             // add offsets on the side buttons, to preserve padding, but satisfy Fitts law
-            firstButton->setGeometry(QRectF(QPoint(0, 0), QSizeF(firstButton->geometry().width() + hPadding, firstButton->geometry().height())));
+            leftEdgeButton->setGeometry(QRectF(QPoint(0, 0), QSizeF(leftEdgeButton->geometry().width() + hPadding, leftEdgeButton->geometry().height())));
 
-            if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight && firstButton->type() == KDecoration3::DecorationButtonType::Close) {
-                firstButton->setHorizontalIconOffset(horizontalIconOffsetLeftFullHeightClose + hPadding);
+            if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight && leftEdgeButton->type() == KDecoration3::DecorationButtonType::Close) {
+                leftEdgeButton->setHorizontalIconOffset(horizontalIconOffsetLeftFullHeightClose + hPadding);
             } else {
-                firstButton->setHorizontalIconOffset(horizontalIconOffsetLeftButtons + hPadding);
+                leftEdgeButton->setHorizontalIconOffset(horizontalIconOffsetLeftButtons + hPadding);
             }
-            firstButton->setFullHeightVisibleBackgroundOffset(QPointF(hPadding, 0));
+            leftEdgeButton->setFullHeightVisibleBackgroundOffset(QPointF(hPadding, 0));
 
             m_leftButtons->setPos(QPointF(0, vPadding));
 
         } else {
-            m_leftButtons->setPos(QPointF(hPadding + nextState()->borders().left(), vPadding));
-            firstButton->setFullHeightVisibleBackgroundOffset(QPointF(0, 0));
+            m_leftButtons->setPos(QPointF(hPadding + borderLeft(), vPadding));
+            leftEdgeButton->setFullHeightVisibleBackgroundOffset(QPointF(0, 0));
         }
     }
 
     // right buttons
-    if (!m_rightButtons->buttons().isEmpty() && rightmostRightVisibleIndex != -1) {
+    int &rightEdgeButtonIndex = m_isRightToLeft ? firstRightVisibleIndex : lastRightVisibleIndex;
+    if (!m_rightButtons->buttons().isEmpty() && lastRightVisibleIndex != -1) {
         // spacing
-        m_rightButtons->setSpacing(buttonSpacingRight);
+        m_rightButtons->setSpacing(m_scaledButtonSpacingRight);
 
         // padding
         qreal vPadding;
         if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight)
             vPadding = 0;
         else
-            vPadding = isTopEdge() ? 0 : buttonTopMargin;
-        const qreal hPadding = scaledTitleBarRightMargin;
+            vPadding = isTopEdge() ? 0 : m_scaledTitleBarTopMargin;
+        const qreal hPadding = scaledTitleBarRightMargin(false);
 
-        auto lastButton = static_cast<Button *>(m_rightButtons->buttons()[rightmostRightVisibleIndex]);
+        auto rightEdgeButton = static_cast<Button *>(m_rightButtons->buttons()[rightEdgeButtonIndex]);
         if (isRightEdge()) {
-            lastButton->setGeometry(QRectF(QPoint(0, 0), QSizeF(lastButton->geometry().width() + hPadding, lastButton->geometry().height())));
+            rightEdgeButton->setGeometry(QRectF(QPoint(0, 0), QSizeF(rightEdgeButton->geometry().width() + hPadding, rightEdgeButton->geometry().height())));
 
             m_rightButtons->setPos(QPointF(size().width() - m_rightButtons->geometry().width(), vPadding));
 
         } else {
-            m_rightButtons->setPos(QPointF(size().width() - m_rightButtons->geometry().width() - hPadding - nextState()->borders().right(), vPadding));
+            m_rightButtons->setPos(QPointF(size().width() - m_rightButtons->geometry().width() - hPadding - borderRight(), vPadding));
         }
     }
 
@@ -1325,8 +1339,6 @@ void Decoration::updateButtonsGeometry()
 //________________________________________________________________
 void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
 {
-    m_painting = true;
-
     // TODO: optimize based on repaintRegion
     auto c = window();
     auto s = settings();
@@ -1366,54 +1378,50 @@ void Decoration::paint(QPainter *painter, const QRectF &repaintRegion)
         painter->drawRect(rect().adjusted(0, 0, -1, -1));
         painter->restore();
     }
-
-    m_painting = false;
 }
 
-void Decoration::calculateWindowShape(bool trimForBlurPath)
+void Decoration::calculateWindowShape()
 {
     auto c = window();
     auto s = settings();
 
     // set windowPath
+    QRectF windowRect = rect();
+    m_windowPath.clear(); // clear the path for subsequent calls to this function
 
-    QRectF windowRect;
-    qreal cornerRadius;
-    QPainterPath *windowPath;
-    if (trimForBlurPath) {
-        windowPath = &m_windowPathTrimmedForBlur;
-        windowPath->clear(); // clear the path for subsequent calls to this function
-        // this is an attempt at a workaround for the integer QRegion blur Region which causes artifacts on scaled Wayland
-        qreal blurAdjustment = 1;
-        windowRect = rect().adjusted(blurAdjustment, blurAdjustment, -blurAdjustment, -blurAdjustment);
-        cornerRadius = m_scaledCornerRadius - blurAdjustment;
-    } else {
-        windowPath = &m_windowPath;
-        windowPath->clear(); // clear the path for subsequent calls to this function
-        windowRect = rect();
-        cornerRadius = m_scaledCornerRadius;
-    }
     if (!c->isShaded()) {
         if (s->isAlphaChannelSupported() && !isMaximized()) {
-            if (hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders()) {
-                if (hideTitleBar()) {
-                    windowPath->addRect(windowRect);
-                } else { // round at top, square at bottom
-                    *windowPath = GeometryTools::roundedPath(windowRect, CornersTop, cornerRadius);
+            Corners windowCorners;
+
+            if (!isBottomEdge() && !(hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+                if (!isLeftEdge()) {
+                    windowCorners |= CornerBottomLeft;
                 }
-            } else {
-                windowPath->addRoundedRect(windowRect, cornerRadius, cornerRadius);
+                if (!isRightEdge()) {
+                    windowCorners |= CornerBottomRight;
+                }
             }
+
+            if (!isTopEdge() && !(hideTitleBar() && hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+                if (!isLeftEdge()) {
+                    windowCorners |= CornerTopLeft;
+                }
+                if (!isRightEdge()) {
+                    windowCorners |= CornerTopRight;
+                }
+            }
+            m_windowPath = GeometryTools::roundedPath(windowRect, windowCorners, m_scaledCornerRadius);
+
         } else // maximized / no alpha
-            windowPath->addRect(windowRect);
+            m_windowPath.addRect(windowRect);
 
     } else { // shaded
         m_titleRect = QRectF(QPointF(0, 0), QSizeF(size().width(), borderTop()));
 
         if (isMaximized() || !s->isAlphaChannelSupported()) {
-            windowPath->addRect(m_titleRect);
+            m_windowPath.addRect(m_titleRect);
         } else {
-            windowPath->addRoundedRect(m_titleRect, m_scaledCornerRadius, m_scaledCornerRadius);
+            m_windowPath.addRoundedRect(m_titleRect, m_scaledCornerRadius, m_scaledCornerRadius);
         }
     }
 }
@@ -1432,7 +1440,16 @@ void Decoration::calculateTitleBarShape()
     } else if (c->isShaded()) {
         m_titleBarPath.addRoundedRect(m_titleRect, m_scaledCornerRadius, m_scaledCornerRadius);
     } else {
-        m_titleBarPath = GeometryTools::roundedPath(m_titleRect, CornersTop, m_scaledCornerRadius);
+        Corners titleBarCorners;
+        if (!isTopEdge()) {
+            if (!isLeftEdge()) {
+                titleBarCorners |= CornerTopLeft;
+            }
+            if (!isRightEdge()) {
+                titleBarCorners |= CornerTopRight;
+            }
+        }
+        m_titleBarPath = GeometryTools::roundedPath(m_titleRect, titleBarCorners, m_scaledCornerRadius);
     }
 }
 
@@ -1476,7 +1493,7 @@ void Decoration::paintTitleBar(QPainter *painter, const QRectF &repaintRegion)
     painter->setCompositionMode(QPainter::CompositionMode_SourceOver);
     // draw titlebar separator
     qreal separatorHeight;
-    if ((separatorHeight = titleBarSeparatorHeight(scale))) {
+    if ((separatorHeight = scaledTitleBarSeparatorHeight(false))) {
         const QColor titleBarSeparatorColor(this->titleBarSeparatorColor());
 
         if (titleBarSeparatorColor.isValid()) {
@@ -1511,7 +1528,7 @@ void Decoration::paintTitleBar(QPainter *painter, const QRectF &repaintRegion)
     painter->setFont(font);
     QColor fontColor = this->fontColor();
     painter->setPen(fontColor);
-    const auto [maxCaptionRectangle, alignment] = captionRect(false);
+    const auto [maxCaptionRectangle, alignment] = captionRect();
     const QString caption = painter->fontMetrics().elidedText(c->caption(), Qt::ElideMiddle, maxCaptionRectangle.width());
     QRectF captionBoundingRect;
     painter->drawText(maxCaptionRectangle, alignment | Qt::TextSingleLine, caption, &captionBoundingRect);
@@ -1540,16 +1557,17 @@ void Decoration::paintTitleBar(QPainter *painter, const QRectF &repaintRegion)
 }
 
 // outputs the icon size + padding to make a small button, the actual icon size, and the background size to make a small button
-void Decoration::calculateIconSizes()
+void Decoration::setScaledIconSizes(const bool nextScale)
 {
-    qreal scale = window()->nextScale();
+    qreal scale = nextScale ? window()->nextScale() : window()->scale();
     qreal baseSize = settings()->gridUnit(); // 10 on Wayland
     qreal basePaddingSize = m_smallSpacing; // 2 on Wayland
 
-    if (m_tabletMode)
-        baseSize = baseSize * m_internalSettings->scaleTouchMode() / 100.0f;
+    qreal &scaledSmallButtonPaddedSize = nextScale ? m_scaledSmallButtonPaddedSizeNext : m_scaledSmallButtonPaddedSize;
+    qreal &scaledIconSize = nextScale ? m_scaledIconSizeNext : m_scaledIconSize;
+    qreal &scaledSmallButtonBackgroundSize = nextScale ? m_scaledSmallButtonBackgroundSizeNext : m_scaledSmallButtonBackgroundSize;
 
-    if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme) {
+    if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::SystemIconTheme) {
         switch (m_internalSettings->systemIconSize()) {
         case InternalSettings::EnumSystemIconSize::SystemIcon8: // 10, 8 on Wayland
             break;
@@ -1586,35 +1604,35 @@ void Decoration::calculateIconSizes()
         }
     } else {
         switch (m_internalSettings->iconSize()) {
-        case InternalSettings::EnumIconSize::IconTiny: // 10, 8 on Wayland
+        case InternalSettings::EnumIconSize::Tiny: // 10, 8 on Wayland
             break;
-        case InternalSettings::EnumIconSize::IconVerySmall: // 14, 12 on Wayland
+        case InternalSettings::EnumIconSize::VerySmall: // 14, 12 on Wayland
             baseSize *= 1.4;
             break;
-        case InternalSettings::EnumIconSize::IconSmall: // 16, 14 on Wayland
+        case InternalSettings::EnumIconSize::Small: // 16, 14 on Wayland
             baseSize *= 1.6;
             break;
-        case InternalSettings::EnumIconSize::IconSmallMedium: // 18, 16 on Wayland
+        case InternalSettings::EnumIconSize::SmallMedium: // 18, 16 on Wayland
             baseSize *= 1.8;
             break;
         default:
-        case InternalSettings::EnumIconSize::IconMedium: // 20, 18 on Wayland
+        case InternalSettings::EnumIconSize::Medium: // 20, 18 on Wayland
             baseSize *= 2;
             break;
-        case InternalSettings::EnumIconSize::IconLargeMedium: // 22, 20 on Wayland
+        case InternalSettings::EnumIconSize::LargeMedium: // 22, 20 on Wayland
             baseSize *= 2.2;
             break;
-        case InternalSettings::EnumIconSize::IconLarge: // 24, 22 on Wayland
+        case InternalSettings::EnumIconSize::Large: // 24, 22 on Wayland
             baseSize *= 2.4;
             break;
-        case InternalSettings::EnumIconSize::IconVeryLarge: // 26, 24 on Wayland
+        case InternalSettings::EnumIconSize::VeryLarge: // 26, 24 on Wayland
             baseSize *= 2.6;
             break;
-        case InternalSettings::EnumIconSize::IconGiant: // 36, 32 on Wayland
+        case InternalSettings::EnumIconSize::Giant: // 36, 32 on Wayland
             baseSize *= 3.6;
             basePaddingSize *= 2;
             break;
-        case InternalSettings::EnumIconSize::IconHumongous: // 52, 48 on Wayland
+        case InternalSettings::EnumIconSize::Humongous: // 52, 48 on Wayland
             baseSize *= 5.2;
             basePaddingSize *= 2;
             break;
@@ -1624,52 +1642,41 @@ void Decoration::calculateIconSizes()
     baseSize = KDecoration3::snapToPixelGrid(baseSize, scale);
     basePaddingSize = KDecoration3::snapToPixelGrid(basePaddingSize, scale);
 
-    m_smallButtonPaddedSize = baseSize;
-    m_iconSize = baseSize - basePaddingSize;
+    scaledSmallButtonPaddedSize = baseSize;
+    scaledIconSize = baseSize - basePaddingSize;
 
     if (m_buttonBackgroundType == ButtonBackgroundType::Small) {
         qreal smallBackgroundScaleFactor = qreal(m_internalSettings->scaleBackgroundPercent()) / 100;
 
-        m_smallButtonPaddedSize = KDecoration3::snapToPixelGrid(m_smallButtonPaddedSize * smallBackgroundScaleFactor, scale);
+        scaledSmallButtonPaddedSize = KDecoration3::snapToPixelGrid(scaledSmallButtonPaddedSize * smallBackgroundScaleFactor, scale);
 
-        m_smallButtonBackgroundSize = KDecoration3::snapToPixelGrid(m_iconSize * smallBackgroundScaleFactor, scale);
+        scaledSmallButtonBackgroundSize = KDecoration3::snapToPixelGrid(scaledIconSize * smallBackgroundScaleFactor, scale);
     }
 }
 
-void Decoration::onTabletModeChanged(bool mode)
+//________________________________________________________________
+qreal Decoration::captionHeight() const
 {
-    m_tabletMode = mode;
-    calculateIconSizes();
-    recalculateBorders();
-    updateButtonsGeometry();
+    return hideTitleBar() ? borderTop() : borderTop() - m_scaledTitleBarTopMargin - m_scaledTitleBarBottomMargin - scaledTitleBarSeparatorHeight(false);
 }
 
 //________________________________________________________________
-qreal Decoration::captionHeight(const bool nextState, qreal scaledTitleBarTopMargin, qreal scaledTitleBarBottomMargin) const
-{
-    qreal scale = nextState ? window()->nextScale() : window()->scale();
-    qreal borderTop = nextState ? this->nextState()->borders().top() : this->borderTop();
-    return hideTitleBar() ? borderTop : borderTop - scaledTitleBarTopMargin - scaledTitleBarBottomMargin - titleBarSeparatorHeight(scale);
-}
-
-//________________________________________________________________
-QPair<QRectF, Qt::Alignment> Decoration::captionRect(bool nextState) const
+QPair<QRectF, Qt::Alignment> Decoration::captionRect() const
 {
     if (hideTitleBar()) {
         return qMakePair(QRect(), Qt::AlignCenter);
     } else {
         auto c = window();
-        qreal scale = nextState ? c->nextScale() : c->scale();
-        qreal scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding;
-        scaledTitleBarTopBottomMargins(scale, scaledTitleBarTopMargin, scaledTitleBarBottomMargin, scaledIntegratedRoundedRectangleBottomPadding);
-        qreal captionHeight = this->captionHeight(scale, scaledTitleBarTopMargin, scaledTitleBarBottomMargin);
 
-        qreal padding = KDecoration3::snapToPixelGrid(m_internalSettings->titleSidePadding() * m_x11Scale, scale);
+        qreal captionHeight = this->captionHeight();
 
-        const qreal leftOffset = m_leftButtons->buttons().isEmpty() ? padding : m_leftButtons->geometry().x() + m_leftButtons->geometry().width() + padding;
-        const qreal rightOffset = m_rightButtons->buttons().isEmpty() ? padding : size().width() - m_rightButtons->geometry().x() + padding;
+        const qreal leftOffset = m_leftButtons->buttons().isEmpty()
+            ? m_scaledTitleSidePadding
+            : m_leftButtons->geometry().x() + m_leftButtons->geometry().width() + m_scaledTitleSidePadding;
+        const qreal rightOffset =
+            m_rightButtons->buttons().isEmpty() ? m_scaledTitleSidePadding : size().width() - m_rightButtons->geometry().x() + m_scaledTitleSidePadding;
 
-        const qreal yOffset = scaledTitleBarTopMargin;
+        const qreal yOffset = m_scaledTitleBarTopMargin;
         const QRectF maxRect(leftOffset, yOffset, size().width() - leftOffset - rightOffset, captionHeight);
 
         switch (m_internalSettings->titleAlignment()) {
@@ -1706,70 +1713,45 @@ QPair<QRectF, Qt::Alignment> Decoration::captionRect(bool nextState) const
 }
 
 //________________________________________________________________
-void Decoration::updateShadow(const bool forceUpdateCache, bool noCache, const bool isWindowOutlineOverride)
+void Decoration::updateShadow(const bool forceUpdateCache, bool noCache)
 {
     auto c = window();
 
-    // if the decoration is painting, abandon setting the shadow.
-    // Setting the shadow at the same time as paint() being executed causes a EGL_BAD_SURFACE error and a SEGFAULT from Plasma 5.26 onwards.
-    if (m_painting) {
-        qWarning("Klassy: paint() occurring at same time as shadow creation for \"%s\" - abandoning setting shadow to prevent EGL_BAD_SURFACE.",
-                 c->caption().toLatin1().data());
-        return;
-    }
-
     // The preset exception may modify the shadow, so in this case there is a "noCache" property set - we don't want to cache the exception shadow as it may
-    // corrupt the shadow cache for normal non-exception decoration windows For shaded windows the shadow/outline has a potentially different shape so do not
+    // corrupt the shadow cache for normal non-exception decoration windows. For shaded windows the shadow has a potentially different shape so do not
     // use the shadow cache when shaded
     if (m_internalSettings->property("noCacheException").toBool() || c->isShaded()) {
         noCache = true;
     }
-
     // Animated case, no cached shadow object
     if ((m_shadowAnimation->state() == QAbstractAnimation::Running) && (m_shadowOpacity != 0.0) && (m_shadowOpacity != 1.0)) {
         QColor shadowColor = KColorUtils::mix(m_decorationColors->inactive()->shadow, m_decorationColors->active()->shadow, m_shadowOpacity);
-        setWindowOutlineColor();
-        setShadow(createShadowObject(shadowColor, isWindowOutlineOverride));
+        setShadow(createShadowObject(shadowColor));
         return;
     }
-    setWindowOutlineColor();
 
     // TODO: Potentially make the kdecoration configwidget more intelligent and send a dbus signal which is aware of whether to update the shadow or not, so
     // there is less processing here
     // check if cached settings have changed, if so replace them with new settings values and regenerate the shadow cache
     if (!noCache
-        && (
-
-            forceUpdateCache || g_shadowSizeEnum != m_internalSettings->shadowSize() || g_shadowStrength != m_internalSettings->shadowStrength()
-            || g_shadowColor != m_internalSettings->shadowColor() || !(qAbs(g_cornerRadius - m_scaledCornerRadius) < 0.001)
-            || !(qAbs(g_systemScaleFactor - m_systemScaleFactorX11) < 0.001) || g_hasNoBorders != hasNoBorders()
-            || g_roundAllCornersWhenNoBorders != m_internalSettings->roundAllCornersWhenNoBorders()
-            || g_windowOutlineStyleActive != m_internalSettings->windowOutlineStyle(true)
-            || g_windowOutlineStyleInactive != m_internalSettings->windowOutlineStyle(false)
-            || (c->isActive() ? g_windowOutlineColorActive != m_windowOutline : g_windowOutlineColorInactive != m_windowOutline)
-            || g_windowOutlineThickness != m_internalSettings->windowOutlineThickness() || g_nextScale != c->nextScale()
-            || g_windowOutlineSnapToWholePixel != m_internalSettings->windowOutlineSnapToWholePixel()
-            || g_windowOutlineOverlap != m_internalSettings->windowOutlineOverlap() || g_hideTitleBar != hideTitleBar() || g_isKeepAbove != c->isKeepAbove()
-            || g_colorizeWindowOutlineWithButton != m_internalSettings->colorizeWindowOutlineWithButton())) {
+        && (forceUpdateCache || g_shadowSizeEnumActive != m_internalSettings->shadowSize(true)
+            || g_shadowSizeEnumInactive != m_internalSettings->shadowSize(false) || g_shadowStrengthActive != m_internalSettings->shadowStrength(true)
+            || g_shadowStrengthInactive != m_internalSettings->shadowStrength(false) || g_shadowColorActive != m_internalSettings->shadowColor(true)
+            || g_shadowColorInactive != m_internalSettings->shadowColor(false) || !(qAbs(g_cornerRadius - m_scaledCornerRadius) < 0.001)
+            || g_hasNoBorders != hasNoBorders() || g_roundAllCornersWhenNoBorders != m_internalSettings->roundAllCornersWhenNoBorders()
+            || g_hideTitleBar != hideTitleBar())) {
         g_sShadow.reset();
         g_sShadowInactive.reset();
-        g_shadowSizeEnum = m_internalSettings->shadowSize();
-        g_shadowStrength = m_internalSettings->shadowStrength();
-        g_shadowColor = m_internalSettings->shadowColor();
+        g_shadowSizeEnumActive = m_internalSettings->shadowSize(true);
+        g_shadowStrengthActive = m_internalSettings->shadowStrength(true);
+        g_shadowColorActive = m_internalSettings->shadowColor(true);
+        g_shadowSizeEnumInactive = m_internalSettings->shadowSize(false);
+        g_shadowStrengthInactive = m_internalSettings->shadowStrength(false);
+        g_shadowColorInactive = m_internalSettings->shadowColor(false);
         g_cornerRadius = m_scaledCornerRadius;
-        g_systemScaleFactor = m_systemScaleFactorX11;
         g_hasNoBorders = hasNoBorders();
         g_roundAllCornersWhenNoBorders = m_internalSettings->roundAllCornersWhenNoBorders();
-        g_windowOutlineStyleActive = m_internalSettings->windowOutlineStyle(true);
-        g_windowOutlineStyleInactive = m_internalSettings->windowOutlineStyle(false);
-        c->isActive() ? g_windowOutlineColorActive = m_windowOutline : g_windowOutlineColorInactive = m_windowOutline;
-        g_windowOutlineThickness = m_internalSettings->windowOutlineThickness();
-        g_nextScale = c->nextScale();
-        g_windowOutlineSnapToWholePixel = m_internalSettings->windowOutlineSnapToWholePixel();
-        g_windowOutlineOverlap = m_internalSettings->windowOutlineOverlap();
         g_hideTitleBar = hideTitleBar();
-        g_isKeepAbove = c->isKeepAbove();
-        g_colorizeWindowOutlineWithButton = m_internalSettings->colorizeWindowOutlineWithButton();
     }
 
     std::shared_ptr<KDecoration3::DecorationShadow> nonCachedShadow;
@@ -1782,32 +1764,27 @@ void Decoration::updateShadow(const bool forceUpdateCache, bool noCache, const b
 
     if (!(*shadow)) { // only recreate the shadow if necessary
         QColor shadowColor = c->isActive() ? m_decorationColors->active()->shadow : m_decorationColors->inactive()->shadow;
-        *shadow = createShadowObject(shadowColor, isWindowOutlineOverride);
+        *shadow = createShadowObject(shadowColor);
     }
 
     setShadow(*shadow);
 }
 
 //________________________________________________________________
-std::shared_ptr<KDecoration3::DecorationShadow> Decoration::createShadowObject(QColor shadowColor, const bool isWindowOutlineOverride)
+std::shared_ptr<KDecoration3::DecorationShadow> Decoration::createShadowObject(QColor shadowColor)
 {
     auto c = window();
-    const qreal scale = c->nextScale();
+    bool active = c->isActive();
 
-    // determine when a window outline does not need to be drawn (even when set to none, sometimes needs to be drawn if there is an animation)
-    bool windowOutlineNone =
-        ((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone
-          && m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone)
-         || (m_animation->state() != QAbstractAnimation::Running
-             && ((c->isActive() && m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone)
-                 || (!c->isActive() && m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone))))
-        && (!(c->isKeepAbove() && m_internalSettings->colorizeWindowOutlineWithButton()));
-
-    if (m_internalSettings->shadowSize() == InternalSettings::EnumShadowSize::ShadowNone && windowOutlineNone && !isWindowOutlineOverride) {
+    if (active && m_internalSettings->shadowSize(true) == InternalSettings::EnumShadowSize::None) {
+        return nullptr;
+    }
+    if (!active && m_internalSettings->shadowSize(false) == InternalSettings::EnumShadowSize::None) {
         return nullptr;
     }
 
-    const CompositeShadowParams params = lookupShadowParams(m_internalSettings->shadowSize());
+    const CompositeShadowParams params = lookupShadowParams(active ? m_internalSettings->shadowSize(true) : m_internalSettings->shadowSize(false));
+
     qreal shadow1Radius = params.shadow1.radius;
     qreal shadow2Radius = params.shadow2.radius;
 
@@ -1859,68 +1836,6 @@ std::shared_ptr<KDecoration3::DecorationShadow> Decoration::createShadowObject(Q
     }
 
     painter.drawPath(roundedRectMask);
-
-    // Draw Thin window outline
-    if (!windowOutlineNone || isWindowOutlineOverride) {
-        if (m_windowOutline.isValid()) {
-            QPen p;
-            p.setColor(m_windowOutline);
-            // use a miter join rather than the default bevel join to get sharp corners at low radii
-            if (m_internalSettings->windowCornerRadius() < 0.4)
-                p.setJoinStyle(Qt::MiterJoin);
-            qreal outlinePenWidth;
-
-            if (KWindowSystem::isPlatformX11()) {
-                outlinePenWidth = m_internalSettings->windowOutlineThickness() * m_systemScaleFactorX11;
-                if (m_internalSettings->windowOutlineSnapToWholePixel()) {
-                    outlinePenWidth = std::round(outlinePenWidth);
-                }
-            } else {
-                outlinePenWidth = m_internalSettings->windowOutlineThickness();
-                if (m_internalSettings->windowOutlineSnapToWholePixel()) {
-                    outlinePenWidth = KDecoration3::snapToPixelGrid(outlinePenWidth, scale);
-                }
-            }
-            // the overlap between the thin window outline and behind the window in unscaled pixels.,
-            // and also makes sure that the anti-aliasing blends properly between the window and thin window outline
-            qreal outlineOverlap, outlinePenWidthWithOverlap;
-            outlineOverlap = m_internalSettings->windowOutlineOverlap() ? 0.5 : 0;
-            outlinePenWidthWithOverlap = outlinePenWidth + outlineOverlap;
-
-            qreal halfOutlinePenWidth = outlinePenWidth / 2;
-            qreal outlineAdjustment = halfOutlinePenWidth - outlineOverlap;
-            QRectF outlineRect;
-            outlineRect =
-                innerRect.adjusted(-outlineAdjustment,
-                                   -outlineAdjustment,
-                                   outlineAdjustment,
-                                   outlineAdjustment); // make thin window outline rect larger so most is outside the window, except for a 0.5px scaled overlap
-            p.setWidthF(outlinePenWidthWithOverlap);
-            painter.setPen(p);
-            painter.setBrush(Qt::NoBrush);
-            painter.setCompositionMode(QPainter::CompositionMode_SourceOver);
-
-            QPainterPath outlinePath;
-            qreal cornerRadius;
-
-            if (m_internalSettings->windowCornerRadius() < 0.4)
-                cornerRadius = m_scaledCornerRadius; // give a square corner for when corner radius is 0
-            else
-                cornerRadius = m_scaledCornerRadius + halfOutlinePenWidth; // else round corner slightly more to account for pen width
-
-            if (hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders() && !c->isShaded()) {
-                if (hideTitleBar()) {
-                    outlinePath.addRect(outlineRect);
-                } else {
-                    outlinePath = GeometryTools::roundedPath(outlineRect, CornersTop, cornerRadius);
-                }
-            } else {
-                outlinePath.addRoundedRect(outlineRect, cornerRadius, cornerRadius);
-            }
-
-            painter.drawPath(outlinePath);
-        }
-    }
     painter.end();
 
     auto ret = std::make_shared<KDecoration3::DecorationShadow>();
@@ -1928,6 +1843,56 @@ std::shared_ptr<KDecoration3::DecorationShadow> Decoration::createShadowObject(Q
     ret->setInnerShadowRect(QRect(outerRect.center(), QSize(1, 1)));
     ret->setShadow(shadowTexture);
     return ret;
+}
+
+void Decoration::updateWindowOutline(bool override)
+{
+    auto c = window();
+    if (isMaximized() || (windowOutlineNone() && !override)) {
+        setBorderOutline(KDecoration3::BorderOutline());
+    } else {
+        setWindowOutlineColor();
+        if (m_windowOutline.isValid()) {
+            bool colorizedByButton = false;
+            if (m_internalSettings->colorizeWindowOutlineWithButton() && override && (m_windowOutlineOverride.isValid() || c->isKeepAbove())) {
+                colorizedByButton = true;
+            }
+            const qreal thickness = KDecoration3::snapToPixelGrid(colorizedByButton ? m_internalSettings->windowOutlineThicknessColorized()
+                                                                                    : m_internalSettings->windowOutlineThickness(),
+                                                                  window()->nextScale());
+
+            // set clipped corners
+            qreal bottomLeftRadius = 0;
+            qreal bottomRightRadius = 0;
+            qreal topLeftRadius = 0;
+            qreal topRightRadius = 0;
+
+            if (!isBottomEdge() && !(hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+                if (!isLeftEdge()) {
+                    bottomLeftRadius = m_scaledCornerRadius;
+                }
+                if (!isRightEdge()) {
+                    bottomRightRadius = m_scaledCornerRadius;
+                }
+            }
+
+            if (!isTopEdge() && !(hideTitleBar() && hasNoBorders() && !m_internalSettings->roundAllCornersWhenNoBorders())) {
+                if (!isLeftEdge()) {
+                    topLeftRadius = m_scaledCornerRadius;
+                }
+                if (!isRightEdge()) {
+                    topRightRadius = m_scaledCornerRadius;
+                }
+            }
+
+            const auto radius = KDecoration3::BorderRadius(topLeftRadius, topRightRadius, bottomRightRadius, bottomLeftRadius);
+            QColor color(qPremultiply(m_windowOutline.rgba()));
+            color.setAlpha(m_windowOutline.alpha()); // QColor(QRgb) constructor discards alpha
+            setBorderOutline(KDecoration3::BorderOutline(thickness, color, radius));
+        } else {
+            setBorderOutline(KDecoration3::BorderOutline());
+        }
+    }
 }
 
 void Decoration::setWindowOutlineOverrideColor(const bool on, const QColor &color)
@@ -1938,14 +1903,14 @@ void Decoration::setWindowOutlineOverrideColor(const bool on, const QColor &colo
         if (!c->isMaximized()) {
             // draw a thin window outline with this override colour
             m_windowOutlineOverride = color;
-            updateOverrideOutlineFromButtonAnimationState();
+            updateOverrideWindowOutlineFromButtonAnimationState();
         }
     } else {
         if (!c->isMaximized()) {
             // reset the thin window outline
             m_windowOutlineOverride = QColor();
             m_animateOutOverriddenWindowOutline = true;
-            updateOverrideOutlineFromButtonAnimationState();
+            updateOverrideWindowOutlineFromButtonAnimationState();
         }
     }
 }
@@ -1979,16 +1944,16 @@ void Decoration::setWindowOutlineColor()
                     m_windowOutline = keepAboveBackgroundPress;
                 }
             }
-        } else if (m_animation->state() == QAbstractAnimation::Running) { // get blended colour if animated
-            // deal with animation cases where there is an invalid colour (WindowOutlineNone)
+        } else if (m_shadowAnimation->state() == QAbstractAnimation::Running) { // get blended colour if animated
+            // deal with animation cases where there is an invalid colour (EnumWindowOutlineStyle::None)
             if (!(windowOutlineActiveFinal.isValid() && windowOutlineInactiveFinal.isValid())) {
                 if (!windowOutlineInactiveFinal.isValid() && windowOutlineActiveFinal.isValid()) {
-                    m_windowOutline = ColorTools::alphaMix(windowOutlineActiveFinal, m_opacity);
+                    m_windowOutline = ColorTools::alphaMix(windowOutlineActiveFinal, m_shadowOpacity);
                 } else if (windowOutlineInactiveFinal.isValid() && !windowOutlineActiveFinal.isValid()) {
-                    m_windowOutline = ColorTools::alphaMix(windowOutlineInactiveFinal, (1.0 - m_opacity));
+                    m_windowOutline = ColorTools::alphaMix(windowOutlineInactiveFinal, (1.0 - m_shadowOpacity));
                 }
             } else { // standard animated case with both valid colours
-                m_windowOutline = KColorUtils::mix(windowOutlineInactiveFinal, windowOutlineActiveFinal, m_opacity);
+                m_windowOutline = KColorUtils::mix(windowOutlineInactiveFinal, windowOutlineActiveFinal, m_shadowOpacity);
             }
         } else { // normal non-animated final colour
             m_windowOutline = c->isActive() ? windowOutlineActiveFinal : windowOutlineInactiveFinal;
@@ -2002,25 +1967,39 @@ void Decoration::setWindowOutlineColor()
     // the existing thin window outline colour is stored in-case it is overridden in the future and needed by an animation
     if (!m_windowOutlineOverride.isValid()) { // non-override
         c->isActive() ? m_originalWindowOutlineActivePreOverride = m_windowOutline : m_originalWindowOutlineInactivePreOverride = m_windowOutline;
-    } else if ((m_overrideOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) && m_overrideOutlineAnimationProgress == 1) {
-        // only buffer the override colour once it has finished animating -- used for the override out animation, and when mouse moves from one overrride
+    } else if ((m_overrideWindowOutlineFromButtonAnimation->state() == QAbstractAnimation::Running) && qFuzzyCompare(m_overrideOutlineAnimationProgress, 1.0)) {
+        // only buffer the override colour once it has finished animating -- used for the override out animation, and when mouse moves from one override
         // colour to another
         c->isActive() ? m_originalWindowOutlineActivePreOverride = m_windowOutline : m_originalWindowOutlineInactivePreOverride = m_windowOutline;
     }
 }
 
-void Decoration::scaledTitleBarTopBottomMargins(qreal scale,
-                                                qreal &scaledTitleBarTopMargin,
-                                                qreal &scaledTitleBarBottomMargin,
-                                                qreal &scaledIntegratedRoundedRectangleBottomPadding) const
+void Decoration::setScaledCornerRadius()
 {
-    // access client
+    m_scaledCornerRadius = m_internalSettings->windowCornerRadius() * m_x11Scale;
+}
+
+void Decoration::setScaledTitleBarMargins(const bool nextScale)
+{
     auto c = window();
+    qreal scale = nextScale ? c->nextScale() : c->scale();
+    qreal &scaledIntegratedRoundedRectangleBottomPadding =
+        nextScale ? m_scaledIntegratedRoundedRectangleBottomPaddingNext : m_scaledIntegratedRoundedRectangleBottomPadding;
+    qreal &scaledTitleBarTopMargin = nextScale ? m_scaledTitleBarTopMarginNext : m_scaledTitleBarTopMargin;
+    qreal &scaledTitleBarBottomMargin = nextScale ? m_scaledTitleBarBottomMarginNext : m_scaledTitleBarBottomMargin;
+    qreal &scaledTitleBarSeparatorHeight = nextScale ? m_scaledTitleBarSeparatorHeightNext : m_scaledTitleBarSeparatorHeight;
+    qreal &scaledTitleBarLeftMarginMaximizedHorizontally =
+        nextScale ? m_scaledTitleBarLeftMarginMaximizedHorizontallyNext : m_scaledTitleBarLeftMarginMaximizedHorizontally;
+    qreal &scaledTitleBarRightMarginMaximizedHorizontally =
+        nextScale ? m_scaledTitleBarRightMarginMaximizedHorizontallyNext : m_scaledTitleBarRightMarginMaximizedHorizontally;
+    qreal &scaledTitleBarLeftMargin = nextScale ? m_scaledTitleBarLeftMarginNext : m_scaledTitleBarLeftMargin;
+    qreal &scaledTitleBarRightMargin = nextScale ? m_scaledTitleBarRightMarginNext : m_scaledTitleBarRightMargin;
+    qreal &scaledTitleSidePadding = nextScale ? m_scaledTitleSidePaddingNext : m_scaledTitleSidePadding;
 
     qreal topMargin = m_internalSettings->titleBarTopMargin();
     qreal bottomMargin = m_internalSettings->titleBarBottomMargin();
-    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle
-        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
+    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangle
+        || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
         scaledIntegratedRoundedRectangleBottomPadding =
             KDecoration3::snapToPixelGrid(m_internalSettings->integratedRoundedRectangleBottomPadding() * m_x11Scale, scale);
     } else {
@@ -2034,25 +2013,44 @@ void Decoration::scaledTitleBarTopBottomMargins(qreal scale,
 
     scaledTitleBarTopMargin = KDecoration3::snapToPixelGrid(m_x11Scale * topMargin, scale);
     scaledTitleBarBottomMargin = KDecoration3::snapToPixelGrid(m_x11Scale * bottomMargin, scale);
-}
 
-void Decoration::scaledTitleBarSideMargins(qreal scale, qreal &scaledTitleBarLeftMargin, qreal &scaledTitleBarRightMargin) const
-{
-    scaledTitleBarLeftMargin = KDecoration3::snapToPixelGrid(qreal(m_internalSettings->titleBarLeftMargin()) * qreal(m_x11Scale), scale);
-    scaledTitleBarRightMargin = KDecoration3::snapToPixelGrid(qreal(m_internalSettings->titleBarRightMargin()) * qreal(m_x11Scale), scale);
+    scaledTitleBarSeparatorHeight = KDecoration3::snapToPixelGrid(m_internalSettings->titleBarSeparatorThickness() * m_x11Scale, scale);
 
-    // subtract any added borders from the side margin so the user doesn't need to adjust the side margins when changing border size
+    scaledTitleBarLeftMarginMaximizedHorizontally = KDecoration3::snapToPixelGrid(qreal(m_internalSettings->titleBarLeftMargin()) * qreal(m_x11Scale), scale);
+    scaledTitleBarRightMarginMaximizedHorizontally = KDecoration3::snapToPixelGrid(qreal(m_internalSettings->titleBarRightMargin()) * qreal(m_x11Scale), scale);
+
+    // for non-maximized subtract any added borders from the side margin so the user doesn't need to adjust the side margins when changing border size
     // this makes the side margin relative to the border edge rather than the titlebar edge
-    if (!isMaximizedHorizontally()) {
-        qreal borderSize = this->borderSize(false, scale);
-        scaledTitleBarLeftMargin -= borderSize;
-        scaledTitleBarRightMargin -= borderSize;
-    }
+    qreal &borderSizeLeftRight = nextScale ? m_scaledBorderLeftRightNext : m_scaledBorderLeftRight;
+    scaledTitleBarLeftMargin = scaledTitleBarLeftMarginMaximizedHorizontally - borderSizeLeftRight;
+    scaledTitleBarRightMargin = scaledTitleBarRightMarginMaximizedHorizontally - borderSizeLeftRight;
+
+    scaledTitleSidePadding = KDecoration3::snapToPixelGrid(m_internalSettings->titleSidePadding() * m_x11Scale, scale);
 }
 
-void Decoration::setScaledCornerRadius()
+void Decoration::setScaledButtonDimensions()
 {
-    m_scaledCornerRadius = m_internalSettings->windowCornerRadius() * m_x11Scale;
+    qreal scale = window()->scale();
+
+    qreal buttonSpacingLeft;
+    qreal buttonSpacingRight;
+    if (m_buttonBackgroundType == ButtonBackgroundType::FullHeight) {
+        buttonSpacingLeft = m_isRightToLeft ? m_internalSettings->fullHeightButtonSpacingRight() : m_internalSettings->fullHeightButtonSpacingLeft();
+        buttonSpacingRight = m_isRightToLeft ? m_internalSettings->fullHeightButtonSpacingLeft() : m_internalSettings->fullHeightButtonSpacingRight();
+
+        m_scaledButtonWidthMarginLeft = KDecoration3::snapToPixelGrid(
+            m_x11Scale * (m_isRightToLeft ? m_internalSettings->fullHeightButtonWidthMarginRight() : m_internalSettings->fullHeightButtonWidthMarginLeft()),
+            scale);
+        m_scaledButtonWidthMarginRight = KDecoration3::snapToPixelGrid(
+            m_x11Scale * (m_isRightToLeft ? m_internalSettings->fullHeightButtonWidthMarginLeft() : m_internalSettings->fullHeightButtonWidthMarginRight()),
+            scale);
+    } else {
+        buttonSpacingLeft = m_isRightToLeft ? m_internalSettings->buttonSpacingRight() : m_internalSettings->buttonSpacingLeft();
+        buttonSpacingRight = m_isRightToLeft ? m_internalSettings->buttonSpacingLeft() : m_internalSettings->buttonSpacingRight();
+    }
+
+    m_scaledButtonSpacingLeft = KDecoration3::snapToPixelGrid(m_x11Scale * buttonSpacingLeft, scale);
+    m_scaledButtonSpacingRight = KDecoration3::snapToPixelGrid(m_x11Scale * buttonSpacingRight, scale);
 }
 
 void Decoration::updateOpaque()
@@ -2077,15 +2075,8 @@ void Decoration::updateBlur()
         setBlurRegion(QRegion());
     } else { // transparent titlebar colours
         if (m_internalSettings->blurTransparentTitleBars()) { // enable blur
-            // this is a workaround for blur on scaled windows on Wayland - the KDecoration API still uses integer QRegion which is not precise enough to give a
-            // smooth window outline
-            if (KWindowSystem::isPlatformWayland() && window()->nextScale() > 1) {
-                calculateWindowShape(true); // refreshes m_windowPathTrimmedForBlur and trims blur area by 1
-                setBlurRegion(QRegion(m_windowPathTrimmedForBlur.toFillPolygon().toPolygon()));
-            } else {
-                calculateWindowShape(); // refreshes m_windowPath
-                setBlurRegion(QRegion(m_windowPath.toFillPolygon().toPolygon()));
-            }
+            QRectF rectEnlarged = rect().adjusted(-1, -1, 1, 1);
+            setBlurRegion(QRegion(rectEnlarged.toRect()));
         } else
             setBlurRegion(QRegion());
     }
@@ -2104,27 +2095,35 @@ bool Decoration::isOpaqueTitleBar()
     return ((activeTitleBarColor.alpha() == 255) && (inactiveTitlebarColor.alpha() == 255));
 }
 
-qreal Decoration::titleBarSeparatorHeight(qreal scale) const
+qreal Decoration::scaledTitleBarSeparatorHeight(const bool nextScale) const
 {
     // access client
     auto c = window();
 
     if (m_internalSettings->drawTitleBarSeparator() && !c->isShaded() && !m_toolsAreaWillBeDrawn) {
-        qreal height = 1;
-        if (KWindowSystem::isPlatformX11())
-            height *= m_systemScaleFactorX11;
-        return KDecoration3::snapToPixelGrid(height, scale);
-    } else
+        return nextScale ? m_scaledTitleBarSeparatorHeightNext : m_scaledTitleBarSeparatorHeight;
+    } else {
         return 0;
+    }
+}
+
+void Decoration::updateScale()
+{
+    setScaledBorderSizes(false);
+    setScaledTitleBarMargins(false);
+    setScaledIconSizes(false);
+    setScaledButtonDimensions();
+    updateButtonsGeometry();
+    updateBlur();
 }
 
 void Decoration::updateNextScale()
 {
-    calculateIconSizes();
+    setScaledBorderSizes(true);
+    setScaledTitleBarMargins(true);
+    setScaledIconSizes(true);
     recalculateBorders();
-    updateBlur(); // only needed here as workaround for integer blurRegion artifacts varies with scale
-    updateButtonsGeometry();
-    updateShadow();
+    updateBlur();
 }
 
 // for unison hovering

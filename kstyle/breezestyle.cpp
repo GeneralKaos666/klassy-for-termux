@@ -53,6 +53,8 @@
 #include <QScrollBar>
 #include <QSplitterHandle>
 #include <QStackedLayout>
+#include <QTableView>
+#include <QTextBrowser>
 #include <QTextEdit>
 #include <QToolBar>
 #include <QToolBox>
@@ -66,23 +68,6 @@
 #include <QDBusConnection>
 #endif
 
-#if BREEZE_HAVE_QTQUICK
-#include <KCoreAddons>
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
-#include <Kirigami/Platform/TabletModeWatcher>
-using TabletModeWatcher = Kirigami::Platform::TabletModeWatcher;
-#else
-#if __has_include(<Kirigami/TabletModeWatcher>)
-// the namespaced include is new in KF 5.91
-#include <Kirigami/TabletModeWatcher>
-#else
-#include <TabletModeWatcher>
-#endif
-using TabletModeWatcher = Kirigami::TabletModeWatcher;
-#endif
-#include <QQuickWindow>
-#endif
-
 #include "breeze_logging.h"
 
 #if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
@@ -91,7 +76,7 @@ constexpr auto HighlightColor = QPalette::Accent;
 constexpr auto HighlightColor = QPalette::Highlight;
 #endif
 
-namespace BreezePrivate
+namespace KlassyPrivate
 {
 
 class PainterStateSaver
@@ -142,7 +127,7 @@ public:
 
 private:
     //* pointer to target tabBar
-    Breeze::WeakPointer<const QWidget> _tabBar;
+    Klassy::WeakPointer<const QWidget> _tabBar;
 };
 
 //* needed to have spacing added to items in combobox
@@ -153,7 +138,7 @@ public:
     explicit ComboBoxItemDelegate(QAbstractItemView *parent)
         : QItemDelegate(parent)
         , _proxy(parent->itemDelegate())
-        , _itemMargin(Breeze::Metrics::ItemView_ItemMarginWidth)
+        , _itemMargin(Klassy::Metrics::ComboBox_ItemMarginWidth)
     {
     }
 
@@ -169,12 +154,12 @@ public:
 
         // otherwise we draw the selected/highlighted background ourselves.
         if (option.showDecorationSelected && (option.state & QStyle::State_Selected)) {
-            using namespace Breeze;
+            using namespace Klassy;
 
             auto c = option.palette.brush((option.state & QStyle::State_Enabled) ? QPalette::Normal : QPalette::Disabled, HighlightColor).color();
 
             painter->setPen(c);
-            c.setAlphaF(c.alphaF() * 0.3);
+            c.setAlphaF(c.alphaF() * Metrics::Blend_Value);
             painter->setBrush(c);
             auto radius = Metrics::Frame_FrameRadius - (0.5 * PenWidth::Frame);
             painter->drawRoundedRect(QRectF(option.rect).adjusted(0.5, 0.5, -0.5, -0.5), radius, radius);
@@ -203,7 +188,7 @@ public:
 
 private:
     //* proxy
-    Breeze::WeakPointer<QAbstractItemDelegate> _proxy;
+    Klassy::WeakPointer<QAbstractItemDelegate> _proxy;
 
     //* margin
     int _itemMargin;
@@ -255,10 +240,9 @@ ToolButtonMenuArrowStyle toolButtonMenuArrowStyle(const QStyleOption *option)
 
     return ToolButtonMenuArrowStyle::None;
 }
-
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 namespace Metrics
@@ -280,7 +264,7 @@ Style::Style()
     , _splitterFactory(std::make_unique<SplitterFactory>())
     , _toolsAreaManager(std::make_unique<ToolsAreaManager>(_helper))
     , _widgetExplorer(std::make_unique<WidgetExplorer>())
-    , _tabBarData(std::make_unique<BreezePrivate::TabBarData>())
+    , _tabBarData(std::make_unique<KlassyPrivate::TabBarData>())
 #if BREEZE_HAVE_KSTYLE
     , SH_ArgbDndWindow(newStyleHint(QStringLiteral("SH_ArgbDndWindow")))
     , CE_CapacityBar(newControlElement(QStringLiteral("CE_CapacityBar")))
@@ -313,6 +297,16 @@ Style::Style()
                  this,
                  SLOT(configurationChanged()));
 
+    // notified when the Plasma desktop theme changes, to refresh menus using the Plasma theme palette
+    if (qApp->applicationName() == QStringLiteral("plasmashell")) {
+        dbus.connect(QString(),
+                     QStringLiteral("/plasmarc"),
+                     QStringLiteral("org.kde.kconfig.notify"),
+                     QStringLiteral("ConfigChanged"),
+                     this,
+                     SLOT(updatePlasmaThemeMenuPalette()));
+    }
+
     connect(&g_dBusUpdateNotifier, &DBusUpdateNotifier::decorationSettingsUpdate, this, &Style::generateDecorationColorsOnDecorationColorSettingsUpdate);
 
     // dbus.connect(QString(), QStringLiteral("/KWin"), QStringLiteral("org.kde.KWin"), QStringLiteral("reloadConfig"), this, SLOT(configurationChanged()));
@@ -333,7 +327,7 @@ Style::Style()
             &DBusUpdateNotifier::systemIconsUpdate,
             this,
             [this]() { // call this after loadConfiguration() as _helper->decorationConfig() needs to be initialized properly first
-                if (_helper->decorationConfig()->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme) {
+                if (_helper->decorationConfig()->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::SystemIconTheme) {
                     loadConfiguration();
                 }
             });
@@ -459,7 +453,7 @@ void Style::polish(QWidget *widget)
         if (!hasParent(widget, "QWebView")) {
             auto itemView(comboBox->view());
             if (itemView && itemView->itemDelegate() && itemView->itemDelegate()->inherits("QComboBoxDelegate")) {
-                itemView->setItemDelegate(new BreezePrivate::ComboBoxItemDelegate(itemView));
+                itemView->setItemDelegate(new KlassyPrivate::ComboBoxItemDelegate(itemView));
             }
         }
 
@@ -673,22 +667,7 @@ int Style::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWi
 
     // small icon size
     case PM_SmallIconSize: {
-        auto iconSize = ParentStyleClass::pixelMetric(metric, option, widget);
-        if (!isTabletMode()) {
-            return iconSize;
-        }
-
-        // in tablet mode, we try to figure out the next size and use it
-        // see bug 455513
-        auto metaEnum = QMetaEnum::fromType<KIconLoader::StdSizes>();
-        for (int i = 0; i + 1 < metaEnum.keyCount(); ++i) {
-            if (iconSize == metaEnum.value(i)) {
-                return metaEnum.value(i + 1);
-            }
-        }
-
-        // size is either too large or unknown, just increase it by 50%
-        return iconSize * 3 / 2;
+        return ParentStyleClass::pixelMetric(metric, option, widget);
     }
 
     // frame width
@@ -750,7 +729,7 @@ int Style::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWi
             }
         }
 
-        if (qobject_cast<const QTabWidget *>(widget)) {
+        if (qobject_cast<const QTabWidget *>(widget) || qobject_cast<const QTextBrowser *>(widget)) {
             return Metrics::Frame_FrameWidth;
         }
 
@@ -864,7 +843,7 @@ int Style::pixelMetric(PixelMetric metric, const QStyleOption *option, const QWi
 
     // scrollbars
     case PM_ScrollBarExtent:
-        return Metrics::ScrollBar_Extend;
+        return Metrics::ScrollBar_Extent;
     case PM_ScrollBarSliderMin:
         return Metrics::ScrollBar_MinSliderHeight;
 
@@ -1057,6 +1036,67 @@ QRect Style::subElementRect(SubElement element, const QStyleOption *option, cons
         return tabWidgetCornerRect(SE_TabWidgetRightCorner, option, widget);
     case SE_ToolBoxTabContents:
         return toolBoxTabContentsRect(option, widget);
+    case SE_ItemViewItemCheckIndicator:
+    case SE_ItemViewItemDecoration: {
+        QRect baseRect = ParentStyleClass::subElementRect(element, option, widget);
+        const auto viewOption = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        const QMargins margins = _helper->itemViewItemMargins(viewOption);
+
+        // This counteracts a quirk of QCommonStyle: when the view has a frame, it adds an hardcoded one pixel to the subelementrect x
+        int marginAdjust = 0;
+        const auto frame = viewOption ? qobject_cast<const QFrame *>(viewOption->widget) : nullptr;
+        if (frame && frame->frameShape() == QFrame::StyledPanel) {
+            marginAdjust = 1;
+        }
+
+        if (viewOption && (viewOption->decorationPosition == QStyleOptionViewItem::Left || viewOption->decorationPosition == QStyleOptionViewItem::Right)) {
+            if ((option->direction == Qt::RightToLeft) != (viewOption->decorationPosition == QStyleOptionViewItem::Right)) {
+                // Move from right to left either right aligned icons on ltr layouts or left aligned on rtl layouts
+                const auto adjustment = baseRect.right() - margins.right() - Metrics::ItemView_ItemPaddingWidth + marginAdjust;
+                if (viewOption->rect.width() > adjustment) {
+                    baseRect.moveRight(adjustment);
+                }
+
+            } else {
+                // Move from left to right either left aligned icons on ltr layouts or right aligned icons on rtl layouts
+                const auto adjustment = baseRect.left() + margins.left() + Metrics::ItemView_ItemPaddingWidth - marginAdjust;
+                if (viewOption->rect.width() > adjustment) {
+                    baseRect.moveLeft(adjustment);
+                }
+            }
+        }
+
+        // This will move it down by the difference of margins.top - margin.bottom
+        // Only the first item has a bigger top margin so will be moved down accordingly
+        baseRect.moveTop(baseRect.top() + margins.top() - margins.bottom());
+
+        return baseRect;
+    }
+    case SE_ItemViewItemText: {
+        auto viewItem = qstyleoption_cast<const QStyleOptionViewItem *>(option);
+        QRect rect = ParentStyleClass::subElementRect(element, option, widget);
+        if (viewItem) {
+            const QMargins margins = _helper->itemViewItemMargins(viewItem);
+            const int leftInset = margins.left() + Metrics::ItemView_ItemPaddingWidth;
+            const int rightInset = margins.right() + Metrics::ItemView_ItemPaddingWidth;
+
+            // Use the font metrics to inset only as far as the text can spare,
+            // so the inset itself cannot cause elision.
+            const int textMargin = proxy()->pixelMetric(PM_FocusFrameHMargin, option, widget) + 1;
+            const int available = rect.width() - 2 * textMargin; // viewItemDrawText() removes textMargin again
+            const int required = viewItem->fontMetrics.horizontalAdvance(viewItem->text);
+            const int inset = qBound(0, available - required, leftInset + rightInset);
+
+            // Shrink both sides in proportion so the text stays where it was.
+            const int total = leftInset + rightInset;
+            const int right = total > 0 ? inset * rightInset / total : 0;
+            rect.setRight(rect.right() - right);
+            rect.setLeft(rect.left() + (inset - right));
+            rect.moveTop(rect.top() + margins.top() - margins.bottom());
+        }
+
+        return rect;
+    }
 
     // fallback
     default:
@@ -1144,7 +1184,7 @@ QStyle::SubControl Style::hitTestComplexControl(ComplexControl control, const QS
 
             if (sliderRect.contains(point)) {
                 return SC_ScrollBarSlider;
-            } else if (preceeds(point, sliderRect, option)) {
+            } else if (precedes(point, sliderRect, option)) {
                 return SC_ScrollBarSubPage;
             } else {
                 return SC_ScrollBarAddPage;
@@ -1152,7 +1192,7 @@ QStyle::SubControl Style::hitTestComplexControl(ComplexControl control, const QS
         }
 
         // This is one of the up/down buttons. First, decide which one it is.
-        if (preceeds(point, grooveRect, option)) {
+        if (precedes(point, grooveRect, option)) {
             if (_subLineButtons == DoubleButton) {
                 auto buttonRect = scrollBarInternalSubControlRect(option, SC_ScrollBarSubLine);
                 return scrollBarHitTest(buttonRect, point, option);
@@ -2265,6 +2305,14 @@ void Style::configurationChanged()
 }
 
 //_____________________________________________________________________
+void Style::updatePlasmaThemeMenuPalette()
+{
+    if (StyleConfigData::menuUsePlasmaTheme()) {
+        _helper->loadPlasmaPalette();
+    }
+}
+
+//_____________________________________________________________________
 void Style::loadGlobalAnimationSettings()
 {
     KSharedConfig::Ptr config = KSharedConfig::openConfig();
@@ -2382,7 +2430,11 @@ void Style::loadConfiguration()
 
     default:
     case 2:
-        _addLineButtons = DoubleButton;
+        if (Metrics::LibreOfficeScrollBarException) {
+            _addLineButtons = SingleButton;
+        } else {
+            _addLineButtons = DoubleButton;
+        }
         break;
     }
 
@@ -2396,7 +2448,11 @@ void Style::loadConfiguration()
 
     default:
     case 2:
-        _subLineButtons = DoubleButton;
+        if (Metrics::LibreOfficeScrollBarException) {
+            _subLineButtons = SingleButton;
+        } else {
+            _subLineButtons = DoubleButton;
+        }
         break;
     }
 
@@ -2463,7 +2519,7 @@ QRect Style::progressBarGrooveRect(const QStyleOption *option, const QWidget *wi
     // get flags and orientation
     const bool textVisible(progressBarOption->textVisible);
     const bool busy(progressBarOption->minimum == 0 && progressBarOption->maximum == 0);
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
 
     // copy rectangle and adjust
     auto rect(option->rect);
@@ -2510,7 +2566,7 @@ QRect Style::progressBarContentsRect(const QStyleOption *option, const QWidget *
     }
 
     // get orientation
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
 
     // check inverted appearance
     bool reverse = (horizontal && (option->direction == Qt::RightToLeft)) || !horizontal;
@@ -2594,7 +2650,7 @@ QRect Style::progressBarLabelRect(const QStyleOption *option, const QWidget *) c
     }
 
     // get direction and check
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
     if (!horizontal) {
         return QRect();
     }
@@ -3123,7 +3179,7 @@ QRect Style::toolButtonSubControlRect(const QStyleOptionComplex *option, SubCont
         return ParentStyleClass::subControlRect(CC_ToolButton, option, subControl, widget);
     }
 
-    const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(toolButtonOption);
+    const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(toolButtonOption);
 
     // store rect
     const auto &rect(option->rect);
@@ -3131,12 +3187,12 @@ QRect Style::toolButtonSubControlRect(const QStyleOptionComplex *option, SubCont
     switch (subControl) {
     case SC_ToolButtonMenu: {
         // check features
-        if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::None) {
+        if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::None) {
             return QRect();
         }
 
         auto menuRect(rect);
-        if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineSmall) {
+        if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineSmall) {
             QRect arrowRect(0, 0, Metrics::SmallArrowSize, Metrics::SmallArrowSize);
             arrowRect.moveBottomRight(menuRect.bottomRight() - QPoint(4, 3));
             menuRect = arrowRect;
@@ -3148,7 +3204,7 @@ QRect Style::toolButtonSubControlRect(const QStyleOptionComplex *option, SubCont
     }
 
     case SC_ToolButton: {
-        if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::SubControl) {
+        if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::SubControl) {
             auto contentsRect(rect);
             contentsRect.setRight(rect.right() - menuButtonWidth);
             return visualRect(option, contentsRect);
@@ -3351,9 +3407,9 @@ QRect Style::scrollBarSubControlRect(const QStyleOptionComplex *option,
                 if (enlargeOverSubLine)
                     topLeftCorner = QPoint(subLineRect.left() + Metrics::ScrollBar_TopBottomMargins, subLineRect.top());
                 else
-                    topLeftCorner = QPoint(subLineRect.right() + 1 + StyleConfigData::scrollBarTopOneButtonSpacing(), subLineRect.top());
+                    topLeftCorner = QPoint(subLineRect.right() + 1 + Metrics::ScrollBarTopOneButtonSpacing, subLineRect.top());
             } else if (_subLineButtons == ScrollBarButtonType::DoubleButton) {
-                topLeftCorner = QPoint(subLineRect.right() + 1 + StyleConfigData::scrollBarTopTwoButtonSpacing(), subLineRect.top());
+                topLeftCorner = QPoint(subLineRect.right() + 1 + Metrics::ScrollBarTopTwoButtonSpacing, subLineRect.top());
             }
 
             if (_addLineButtons == ScrollBarButtonType::NoButton) {
@@ -3362,9 +3418,9 @@ QRect Style::scrollBarSubControlRect(const QStyleOptionComplex *option,
                 if (enlargeOverAddLine)
                     botRightCorner = QPoint(addLineRect.right() + 1 - Metrics::ScrollBar_TopBottomMargins, subLineRect.bottom() + 1);
                 else
-                    botRightCorner = QPoint(addLineRect.left() - StyleConfigData::scrollBarBottomOneButtonSpacing(), subLineRect.bottom() + 1);
+                    botRightCorner = QPoint(addLineRect.left() - Metrics::ScrollBarBottomOneButtonSpacing, subLineRect.bottom() + 1);
             } else if (_addLineButtons == ScrollBarButtonType::DoubleButton) {
-                botRightCorner = QPoint(addLineRect.left() - StyleConfigData::scrollBarBottomTwoButtonSpacing(), subLineRect.bottom() + 1);
+                botRightCorner = QPoint(addLineRect.left() - Metrics::ScrollBarBottomTwoButtonSpacing, subLineRect.bottom() + 1);
             }
 
         } else {
@@ -3374,9 +3430,9 @@ QRect Style::scrollBarSubControlRect(const QStyleOptionComplex *option,
                 if (enlargeOverSubLine)
                     topLeftCorner = QPoint(subLineRect.left(), subLineRect.top() + Metrics::ScrollBar_TopBottomMargins);
                 else
-                    topLeftCorner = QPoint(subLineRect.left(), subLineRect.bottom() + 1 + StyleConfigData::scrollBarTopOneButtonSpacing());
+                    topLeftCorner = QPoint(subLineRect.left(), subLineRect.bottom() + 1 + Metrics::ScrollBarTopOneButtonSpacing);
             } else if (_subLineButtons == ScrollBarButtonType::DoubleButton) {
-                topLeftCorner = QPoint(subLineRect.left(), subLineRect.bottom() + 1 + StyleConfigData::scrollBarTopTwoButtonSpacing());
+                topLeftCorner = QPoint(subLineRect.left(), subLineRect.bottom() + 1 + Metrics::ScrollBarTopTwoButtonSpacing);
             }
 
             if (_addLineButtons == ScrollBarButtonType::NoButton) {
@@ -3385,9 +3441,9 @@ QRect Style::scrollBarSubControlRect(const QStyleOptionComplex *option,
                 if (enlargeOverAddLine)
                     botRightCorner = QPoint(subLineRect.right() + 1, addLineRect.bottom() + 1 - Metrics::ScrollBar_TopBottomMargins);
                 else
-                    botRightCorner = QPoint(subLineRect.right() + 1, addLineRect.top() - StyleConfigData::scrollBarBottomOneButtonSpacing());
+                    botRightCorner = QPoint(subLineRect.right() + 1, addLineRect.top() - Metrics::ScrollBarBottomOneButtonSpacing);
             } else if (_addLineButtons == ScrollBarButtonType::DoubleButton) {
-                botRightCorner = QPoint(subLineRect.right() + 1, addLineRect.top() - StyleConfigData::scrollBarBottomTwoButtonSpacing());
+                botRightCorner = QPoint(subLineRect.right() + 1, addLineRect.top() - Metrics::ScrollBarBottomTwoButtonSpacing);
             }
         }
 
@@ -3464,19 +3520,20 @@ QRect Style::scrollBarSubControlRect(const QStyleOptionComplex *option,
 // do not auto-hide arrows with slider extension in these cases
 bool Style::scrollBarAutoHideArrowsException(const QWidget *widget) const
 {
-    bool exception = false;
-
     if (widget) {
         QList<const char *> exceptionClassNames = {"KateScrollBar"};
-        for (int i = 0; i < exceptionClassNames.size(); i++) {
+        for (int i = 0, numClassNames = exceptionClassNames.size(); i < numClassNames; i++) {
             if (widget->inherits(exceptionClassNames[i])) {
-                exception = true;
-                break;
+                return true;
             }
         }
     }
 
-    return exception;
+    if (Metrics::LibreOfficeScrollBarException) {
+        return true;
+    }
+
+    return false;
 }
 
 bool Style::shouldAutoHideArrows(const QWidget *widget) const
@@ -3858,8 +3915,8 @@ QSize Style::toolButtonSizeFromContents(const QStyleOption *option, const QSize 
     const State &state(option->state);
     const bool autoRaise(state & State_AutoRaise);
 
-    const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(toolButtonOption);
-    if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineLarge) {
+    const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(toolButtonOption);
+    if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineLarge) {
         size.rwidth() += Metrics::MenuButton_IndicatorWidth;
     }
 
@@ -3941,7 +3998,8 @@ QSize Style::menuItemSizeFromContents(const QStyleOption *option, const QSize &c
         size.setHeight(qMax(size.height(), int(Metrics::MenuButton_IndicatorWidth)));
         size.setHeight(qMax(size.height(), int(Metrics::CheckBox_Size)));
         size.setHeight(qMax(size.height(), iconWidth));
-        return expandSize(size, Metrics::MenuItem_MarginWidth, (isTabletMode() ? 2 : 1) * Metrics::MenuItem_MarginHeight);
+        size.setHeight(size.height() + 1); // Make sure to add one pixel here to follow QQC2 style more closely
+        return expandSize(size, Metrics::MenuItem_MarginWidth, Metrics::MenuItem_MarginHeight);
     }
 
     case QStyleOptionMenuItem::Separator: {
@@ -3977,7 +4035,7 @@ QSize Style::menuItemSizeFromContents(const QStyleOption *option, const QSize &c
             h += Metrics::MenuItem_MarginHeight; // extra top padding
         }
 
-        return {w + Metrics::MenuItem_MarginWidth * 2, h + Metrics::MenuItem_MarginHeight * 2};
+        return {w + Metrics::MenuItem_MarginWidth * 2, h + Metrics::MenuItem_MarginHeight};
     }
 
     // for all other cases, return input
@@ -3995,7 +4053,7 @@ QSize Style::progressBarSizeFromContents(const QStyleOption *option, const QSize
         return contentsSize;
     }
 
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
 
     // make local copy
     QSize size(contentsSize);
@@ -4173,7 +4231,16 @@ QSize Style::itemViewItemSizeFromContents(const QStyleOption *option, const QSiz
 {
     // call base class
     const QSize size(ParentStyleClass::sizeFromContents(CT_ItemViewItem, option, contentsSize, widget));
-    return expandSize(size, Metrics::ItemView_ItemMarginWidth);
+    if (!qobject_cast<const QTableView *>(widget)) {
+        const QMargins margins = _helper->itemViewItemMargins(qstyleoption_cast<const QStyleOptionViewItem *>(option));
+
+        return size
+            + QSize(margins.left() + margins.right() + Metrics::ItemView_ItemPaddingWidth * 2,
+                    margins.top() + margins.bottom() + Metrics::ItemView_ItemPaddingHeight * 2);
+    }
+    return expandSize(size,
+                      Metrics::ItemView_ItemMarginLeft + Metrics::ItemView_ItemMarginRight,
+                      Metrics::ItemView_ItemMarginBottom + Metrics::ItemView_ItemMarginTop);
 }
 
 //______________________________________________________________
@@ -4362,20 +4429,63 @@ bool Style::drawFrameFocusRectPrimitive(const QStyleOption *option, QPainter *pa
     }
 
     const State &state(option->state);
+    if (!(state & State_HasFocus)) {
+        return true;
+    }
+
+    const auto &palette(option->palette);
+    auto outlineColor(palette.color(HighlightColor));
+    const auto focusRectOption = qstyleoption_cast<const QStyleOptionFocusRect *>(option);
+    if (focusRectOption && focusRectOption->backgroundColor.isValid()) {
+        outlineColor = focusRectOption->backgroundColor;
+    }
+    outlineColor = outlineColor.lighter(Metrics::Focus_LightenColorValue);
+
+    auto drawItemViewFocus = [option, painter, widget, outlineColor, this]() {
+        auto rect(option->rect);
+
+        QStyleOptionViewItem viewItemOption;
+        if (widget) {
+            viewItemOption.initFrom(widget);
+        }
+        viewItemOption.viewItemPosition = QStyleOptionViewItem::ViewItemPosition::OnlyOne;
+        rect = rect.marginsRemoved(_helper->itemViewItemMargins(&viewItemOption));
+
+        if (rect.width() < 10) {
+            return;
+        }
+
+        _helper->renderFocusRect(painter, rect, Qt::transparent, outlineColor, AllSides);
+    };
 
     // no focus indicator on selected list items
-    if ((state & State_Selected) && qobject_cast<const QAbstractItemView *>(widget)) {
+    if (qobject_cast<const QAbstractItemView *>(widget)) {
+        if (!(state & State_Selected)) {
+            drawItemViewFocus();
+        }
+        return true;
+    }
+
+    // Dolphin uses these
+    if (qobject_cast<const QGraphicsWidget *>(option->styleObject)) {
+        drawItemViewFocus();
+        return true;
+    }
+
+    const auto itemView = qobject_cast<const QAbstractItemView *>(option->styleObject);
+    if (itemView && itemView->selectionModel()) {
+        if (!itemView->selectionModel()->hasSelection()) {
+            drawItemViewFocus();
+        }
         return true;
     }
 
     const auto rect(option->rect.adjusted(0, 0, 0, 1));
-    const auto &palette(option->palette);
 
     if (rect.width() < 10) {
         return true;
     }
 
-    const auto outlineColor(state & State_Selected ? palette.color(QPalette::HighlightedText) : palette.color(HighlightColor));
     painter->setRenderHint(QPainter::Antialiasing, false);
     painter->setPen(outlineColor);
     painter->drawLine(QPoint(rect.bottomLeft() - QPoint(0, 1)), QPoint(rect.bottomRight() - QPoint(0, 1)));
@@ -4643,11 +4753,11 @@ bool Style::drawIndicatorArrowPrimitive(ArrowOrientation orientation, const QSty
 
         // cast option
         const QStyleOptionToolButton *toolButtonOption(static_cast<const QStyleOptionToolButton *>(option));
-        const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(toolButtonOption);
+        const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(toolButtonOption);
         const bool sunken = state & State_Sunken;
         const bool checked = state & State_On;
         const bool arrowHover = mouseOver && (toolButtonOption->activeSubControls & SC_ToolButtonMenu);
-        if (flat && menuStyle != BreezePrivate::ToolButtonMenuArrowStyle::None) {
+        if (flat && menuStyle != KlassyPrivate::ToolButtonMenuArrowStyle::None) {
             if (sunken && !mouseOver) {
                 color = palette.color(QPalette::HighlightedText);
             } else if (checked && !mouseOver) {
@@ -4808,8 +4918,8 @@ bool Style::drawPanelButtonToolPrimitive(const QStyleOption *option, QPainter *p
 
     QRect baseRect = option->rect;
     // adjust frame in case of menu
-    const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(option);
-    if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::SubControl) {
+    const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(option);
+    if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::SubControl) {
         // NOTE: working around weird issue with flat toolbuttons having unusually wide rects
         const auto clipRect = baseRect.adjusted(0, 0, flat ? -Metrics::ToolButton_InlineIndicatorWidth - Metrics::ToolButton_ItemSpacing * 2 : 0, 0);
         painter->setClipRect(visualRect(option, clipRect));
@@ -4920,7 +5030,7 @@ bool Style::drawPanelMenuPrimitive(const QStyleOption *option, QPainter *painter
         return true;
     }
 
-    const auto &palette(option->palette);
+    const auto palette(_helper->plasmaThemeMenuPalette(option->palette));
     const bool hasAlpha(_helper->hasAlphaChannel(widget));
     const auto seamlessEdges = _helper->menuSeamlessEdges(widget);
     auto background(_helper->frameBackgroundColor(palette));
@@ -4953,7 +5063,7 @@ bool Style::drawPanelTipLabelPrimitive(const QStyleOption *option, QPainter *pai
 
     const auto &palette(option->palette);
     const auto &background = palette.color(QPalette::ToolTipBase);
-    const auto outline(KColorUtils::mix(palette.color(QPalette::ToolTipBase), palette.color(QPalette::ToolTipText), 0.25));
+    const auto outline(KColorUtils::mix(palette.color(QPalette::ToolTipBase), palette.color(QPalette::ToolTipText), _helper->frameIntensityBias()));
     const bool hasAlpha(_helper->hasAlphaChannel(widget));
 
     _helper->renderMenuFrame(painter, option->rect, background, outline, hasAlpha);
@@ -4969,12 +5079,65 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter 
         return false;
     }
 
+    const QWidget *actualWidget = widget;
+    if (!actualWidget) {
+        actualWidget = viewItemOption->widget;
+    }
+
     // try cast widget
-    const auto abstractItemView = qobject_cast<const QAbstractItemView *>(widget);
+    const auto abstractItemView = qobject_cast<const QAbstractItemView *>(actualWidget);
 
     // store palette and rect
     const auto &palette(option->palette);
     auto rect(option->rect);
+
+    if (!qobject_cast<const QTableView *>(actualWidget)) {
+        rect = rect.marginsRemoved(_helper->itemViewItemMargins(viewItemOption));
+    }
+    const auto treeItemView = qobject_cast<const QTreeView *>(actualWidget);
+    auto viewItemPosition = viewItemOption->viewItemPosition;
+    if (abstractItemView && abstractItemView->selectionBehavior() != QAbstractItemView::SelectRows) {
+        viewItemPosition = QStyleOptionViewItem::OnlyOne;
+    }
+    if (treeItemView && treeItemView->header()) {
+        // If the last column is very narrow, there won't be enough room to draw the rounded border,
+        // so in that case remove move everything in the second to last column
+        // And the same case is valid for the first column
+        const int thisColumn = treeItemView->header()->visualIndex(viewItemOption->index.column());
+        int prevColumn = thisColumn - 1;
+        int nextColumn = thisColumn + 1;
+
+        // ignore hidden columns when trying to find prev and next
+        while (prevColumn > 0 && treeItemView->isColumnHidden(prevColumn)) {
+            prevColumn--;
+        }
+        const int count = treeItemView->header()->count();
+        while (nextColumn < count - 1 && treeItemView->isColumnHidden(nextColumn)) {
+            nextColumn++;
+        }
+
+        // Make sure to check that the column exists, since columnWidth will report 0 for nonexistent columns too!
+        if (treeItemView->columnViewportPosition(prevColumn) != -1) {
+            if (viewItemPosition != QStyleOptionViewItem::Beginning && viewItemPosition != QStyleOptionViewItem::OnlyOne
+                && treeItemView->columnWidth(prevColumn) < Metrics::Frame_FrameRadius) {
+                rect.setX(rect.x() + Metrics::Frame_FrameRadius);
+            }
+        }
+        if (treeItemView->columnViewportPosition(thisColumn) != -1) {
+            if (treeItemView->columnWidth(thisColumn) < Metrics::Frame_FrameRadius) {
+                if (viewItemPosition == QStyleOptionViewItem::Beginning) {
+                    rect.setWidth(rect.width() + Metrics::Frame_FrameRadius);
+                } else {
+                    rect.setX(rect.x() - Metrics::Frame_FrameRadius);
+                }
+            }
+        }
+        if (treeItemView->columnViewportPosition(nextColumn) != -1) {
+            if (viewItemPosition != QStyleOptionViewItem::End && treeItemView->columnWidth(nextColumn) < Metrics::Frame_FrameRadius) {
+                rect.setWidth(rect.width() - Metrics::Frame_FrameRadius);
+            }
+        }
+    }
 
     // store flags
     const State &state(option->state);
@@ -4983,7 +5146,7 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter 
     const bool enabled(state & State_Enabled);
     const bool active(state & State_Active);
 
-    const bool hasCustomBackground = viewItemOption->backgroundBrush.style() != Qt::NoBrush && !(state & State_Selected);
+    const bool hasCustomBackground = viewItemOption->backgroundBrush.style() != Qt::NoBrush && !selected;
     const bool hasSolidBackground = !hasCustomBackground || viewItemOption->backgroundBrush.style() == Qt::SolidPattern;
     const bool hasAlternateBackground(viewItemOption->features & QStyleOptionViewItem::Alternate);
 
@@ -5003,8 +5166,12 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter 
     // render alternate background
     if (hasAlternateBackground) {
         painter->setPen(Qt::NoPen);
-        painter->setBrush(palette.brush(colorGroup, QPalette::AlternateBase));
-        painter->drawRect(rect);
+        _helper->renderViewItemPosition(painter,
+                                        viewItemPosition,
+                                        viewItemOption->direction,
+                                        option->rect,
+                                        palette.color(colorGroup, QPalette::AlternateBase),
+                                        QColor());
     }
 
     // stop here if no highlight is needed
@@ -5015,9 +5182,7 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter 
     // render custom background
     if (hasCustomBackground && !hasSolidBackground) {
         painter->setBrushOrigin(viewItemOption->rect.topLeft());
-        painter->setBrush(viewItemOption->backgroundBrush);
-        painter->setPen(Qt::NoPen);
-        painter->drawRect(viewItemOption->rect);
+        _helper->renderViewItemPosition(painter, viewItemPosition, viewItemOption->direction, viewItemOption->rect, viewItemOption->backgroundBrush, QColor());
         return true;
     }
 
@@ -5033,14 +5198,27 @@ bool Style::drawPanelItemViewItemPrimitive(const QStyleOption *option, QPainter 
     // change color to implement mouse over
     if (mouseOver && !hasCustomBackground) {
         if (!selected) {
-            color.setAlphaF(0.2);
+            color.setAlphaF(Metrics::Blend_Value);
         } else {
-            color = color.lighter(110);
+            color = color.lighter(Metrics::Focus_LightenColorValue);
         }
     }
 
+    // Focus decoration
+    QColor focusColor = color;
+    if (!hasCustomBackground) {
+        focusColor.setAlphaF(selected ? 1.0 : 0.8);
+    }
+
     // render
-    _helper->renderSelection(painter, rect, color);
+    painter->setBrush(color);
+    const auto isTable = qobject_cast<const QTableView *>(viewItemOption->widget);
+    // We want table cells to not be rounded
+    if (isTable) {
+        _helper->renderViewItemPosition(painter, QStyleOptionViewItem::ViewItemPosition::Invalid, viewItemOption->direction, rect, color, focusColor);
+    } else {
+        _helper->renderViewItemPosition(painter, viewItemPosition, viewItemOption->direction, rect, color, focusColor);
+    }
 
     return true;
 }
@@ -5682,19 +5860,11 @@ bool Style::drawToolButtonLabelControl(const QStyleOption *option, QPainter *pai
     const bool mouseOver(enabled && (option->state & State_MouseOver));
     const bool flat(state & State_AutoRaise);
 
-    // focus flag is set to match the background color in either renderButtonFrame or renderToolButtonFrame
-    bool hasFocus(false);
-    if (flat) {
-        hasFocus = enabled && !mouseOver && (option->state & State_HasFocus);
-    } else {
-        hasFocus = enabled && !mouseOver && (option->state & (State_HasFocus | State_Sunken));
-    }
-
     // contents
     auto contentsRect(rect);
 
-    const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(option);
-    if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineLarge) {
+    const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(option);
+    if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineLarge) {
         // Place contents to the left of the menu arrow.
         const auto arrowRect = toolButtonSubControlRect(toolButtonOption, SC_ToolButtonMenu, widget);
         contentsRect.setRight(contentsRect.right() - arrowRect.width());
@@ -5793,8 +5963,6 @@ bool Style::drawToolButtonLabelControl(const QStyleOption *option, QPainter *pai
             QIcon::Mode iconMode;
             if (!enabled) {
                 iconMode = QIcon::Disabled;
-            } else if (!flat && hasFocus) {
-                iconMode = QIcon::Selected;
             } else if (mouseOver && flat) {
                 iconMode = QIcon::Active;
             } else {
@@ -6008,13 +6176,18 @@ bool Style::drawMenuBarItemControl(const QStyleOption *option, QPainter *painter
 
     // render hover and focus
     if (useStrongFocus && (selected || sunken)) {
-        QColor outlineColor;
+        QColor color;
         if (sunken) {
-            outlineColor = _helper->focusColor(palette);
+            color = _helper->focusColor(palette);
         } else if (selected) {
-            outlineColor = _helper->hoverColor(palette);
+            color = _helper->hoverColor(palette);
         }
-        _helper->renderFocusRect(painter, rect, outlineColor);
+
+        const qreal radius = _helper->frameRadius(PenWidth::Frame);
+
+        painter->setBrush(color);
+        painter->setPen(Qt::NoPen);
+        painter->drawRoundedRect(rect, radius, radius);
     }
 
     /*
@@ -6067,7 +6240,7 @@ bool Style::drawMenuBarItemControl(const QStyleOption *option, QPainter *painter
         const auto textRect = option->fontMetrics.boundingRect(rect, textFlags, menuItemOption->text);
 
         // render text
-        const QPalette::ColorRole role = (useStrongFocus && sunken) ? QPalette::HighlightedText : QPalette::WindowText;
+        const QPalette::ColorRole role = (useStrongFocus && (sunken || selected)) ? QPalette::HighlightedText : QPalette::WindowText;
         drawItemText(painter, textRect, textFlags, palette, enabled, menuItemOption->text, role);
 
         // render outline
@@ -6104,7 +6277,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
     // but with width set to the widest menu item width.
     // see QMenuPrivate::updateActionRects()
     const auto &rect = option->rect;
-    const auto &palette = option->palette;
+    const auto palette = _helper->plasmaThemeMenuPalette(option->palette);
 
     // store state
     const State &state = option->state;
@@ -6119,7 +6292,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
         auto contentsRect = rect.adjusted(Metrics::MenuItem_MarginWidth, 0, -Metrics::MenuItem_MarginWidth, 0);
         QColor separatorColor;
         if (StyleConfigData::menuOpacity() < 100) {
-            separatorColor = _helper->alphaColor(palette.color(QPalette::WindowText), Metrics::Bias_Default);
+            separatorColor = _helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias());
         } else {
             separatorColor = _helper->separatorColor(palette);
         }
@@ -6159,8 +6332,13 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
     // render hover and focus
     if (useStrongFocus && (selected || sunken)) {
         auto color = _helper->focusColor(palette);
-        color = _helper->alphaColor(color, 0.3);
-        const auto outlineColor = _helper->focusOutlineColor(palette);
+        // When clicking, use the same background color
+        auto outlineColor = color;
+        if (!sunken) {
+            // If not clicking, use the alphaColor
+            color = _helper->alphaColor(color, Metrics::Blend_Value);
+            outlineColor = _helper->focusOutlineColor(palette);
+        }
 
         Sides sides;
         if (!menuItemOption->menuRect.isNull()) {
@@ -6184,17 +6362,18 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
     }
 
     // get rect available for contents
-    auto contentsRect(insideMargin(rect, Metrics::MenuItem_MarginWidth, (isTabletMode() ? 2 : 1) * Metrics::MenuItem_MarginHeight));
+    auto contentsRect(insideMargin(rect, Metrics::MenuItem_MarginWidth, Metrics::MenuItem_MarginHeight));
+    contentsRect = contentsRect.marginsRemoved(QMargins(Metrics::MenuItem_TextLeftMargin, 0, 0, 0));
 
     // define relevant rectangles
     // checkbox
     QRect checkBoxRect;
     if (menuItemOption->menuHasCheckableItems) {
-        checkBoxRect = QRect(contentsRect.left(),
+        checkBoxRect = QRect(contentsRect.left() - Metrics::MenuItem_TextLeftMargin,
                              contentsRect.top() + (contentsRect.height() - Metrics::CheckBox_Size) / 2,
                              Metrics::CheckBox_Size,
                              Metrics::CheckBox_Size);
-        contentsRect.setLeft(checkBoxRect.right() + Metrics::MenuItem_ItemSpacing + 1);
+        contentsRect.setLeft(checkBoxRect.right() + (Metrics::MenuItem_TextLeftMargin));
     }
 
     // render checkbox indicator
@@ -6205,14 +6384,14 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
 
         CheckBoxState state(menuItemOption->checked ? CheckOn : CheckOff);
         _helper->renderCheckBoxBackground(painter, checkBoxRect, palette, state, false, sunken);
-        _helper->renderCheckBox(painter, checkBoxRect, palette, false, state, state, false, sunken);
+        _helper->renderCheckBox(painter, checkBoxRect, palette, selected, state, state, false, sunken);
 
     } else if (menuItemOption->checkType == QStyleOptionMenuItem::Exclusive) {
         checkBoxRect = visualRect(option, checkBoxRect);
 
         const bool active(menuItemOption->checked);
         _helper->renderRadioButtonBackground(painter, checkBoxRect, palette, active ? RadioOn : RadioOff, false, sunken);
-        _helper->renderRadioButton(painter, checkBoxRect, palette, false, active ? RadioOn : RadioOff, false, sunken);
+        _helper->renderRadioButton(painter, checkBoxRect, palette, selected, active ? RadioOn : RadioOff, false, sunken);
     }
 
     // icon
@@ -6240,7 +6419,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
         // icon mode
         QIcon::Mode mode;
         if (enabled) {
-            mode = QIcon::Normal;
+            mode = sunken ? QIcon::Selected : QIcon::Normal;
         } else {
             mode = QIcon::Disabled;
         }
@@ -6248,7 +6427,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
         // icon state
         const QIcon::State iconState(sunken ? QIcon::On : QIcon::Off);
         const qreal dpr = painter->device() ? painter->device()->devicePixelRatioF() : qApp->devicePixelRatio();
-        const QPixmap pixmap = _helper->coloredIcon(menuItemOption->icon, menuItemOption->palette, iconRect.size(), dpr, mode, iconState);
+        const QPixmap pixmap = _helper->coloredIcon(menuItemOption->icon, palette, iconRect.size(), dpr, mode, iconState);
         drawItemPixmap(painter, iconRect, Qt::AlignCenter, pixmap);
     }
 
@@ -6267,7 +6446,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
         const ArrowOrientation orientation(reverseLayout ? ArrowLeft : ArrowRight);
 
         // color
-        const QColor arrowColor = _helper->arrowColor(palette, QPalette::WindowText);
+        const QColor arrowColor = _helper->arrowColor(palette, sunken ? QPalette::HighlightedText : QPalette::WindowText);
 
         // render
         _helper->renderArrow(painter, arrowRect, arrowColor, orientation);
@@ -6285,7 +6464,7 @@ bool Style::drawMenuItemControl(const QStyleOption *option, QPainter *painter, c
         painter->setFont(menuItemOption->font);
 
         // color role
-        const QPalette::ColorRole role = QPalette::WindowText;
+        QPalette::ColorRole role = sunken ? QPalette::HighlightedText : QPalette::WindowText;
 
         // locate accelerator and render
         const int tabPosition(text.indexOf(QLatin1Char('\t')));
@@ -6380,7 +6559,7 @@ bool Style::drawProgressBarContentsControl(const QStyleOption *option, QPainter 
     const auto &palette(option->palette);
 
     // get direction
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
     const bool inverted(progressBarOption->invertedAppearance);
     bool reverse = horizontal && option->direction == Qt::RightToLeft;
     if (inverted) {
@@ -6447,7 +6626,7 @@ bool Style::drawProgressBarLabelControl(const QStyleOption *option, QPainter *pa
     }
 
     // get direction and check
-    const bool horizontal(BreezePrivate::isProgressBarHorizontal(progressBarOption));
+    const bool horizontal(KlassyPrivate::isProgressBarHorizontal(progressBarOption));
     if (!horizontal) {
         return true;
     }
@@ -6538,7 +6717,7 @@ bool Style::drawScrollBarSliderControl(const QStyleOption *option, QPainter *pai
     const qreal opacity(_animations->scrollBarEngine().opacity(widget, SC_ScrollBarSlider));
     auto color = _helper->scrollBarHandleColor(palette, mouseOver, hasFocus, opacity, mode);
     if (StyleConfigData::animationsEnabled()) {
-        color.setAlphaF(color.alphaF() * (0.7 + 0.3 * grooveAnimationOpacity));
+        color.setAlphaF(color.alphaF() * (0.7 + Metrics::Blend_Value * grooveAnimationOpacity));
     }
 
     _helper->renderScrollBarHandle(painter, handleRect, color, palette.color(QPalette::Window));
@@ -6782,7 +6961,7 @@ bool Style::drawFocusFrame(const QStyleOption *option, QPainter *painter, const 
         focusFramePath.addRoundedRect(outerRect, outerRadius, outerRadius);
     } else if (targetWidget->inherits("QLineEdit") || targetWidget->inherits("QTextEdit") || targetWidget->inherits("QAbstractSpinBox")
                || targetWidget->inherits("QComboBox") || targetWidget->inherits("QPushButton") || targetWidget->inherits("QToolButton")) {
-        /* It's OK to check for QAbstractSpinBox instead of more spacific classes
+        /* It's OK to check for QAbstractSpinBox instead of more specific classes
          * because QAbstractSpinBox handles the painting for spinboxes,
          * unlike most abstract widget classes.
          */
@@ -6914,7 +7093,7 @@ bool Style::drawFocusFrame(const QStyleOption *option, QPainter *painter, const 
         focusFramePath.addRoundedRect(outerRect, outerRadius, outerRadius);
     }
 
-    auto outerColor = _helper->alphaColor(option->palette.highlight().color(), 0.33);
+    auto outerColor = _helper->alphaColor(option->palette.highlight().color(), Metrics::Blend_Value);
 
     painter->setRenderHint(QPainter::Antialiasing);
     painter->fillPath(focusFramePath, outerColor);
@@ -6991,7 +7170,7 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
 
     // outline
     painter->setBrush(Qt::NoBrush);
-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), Metrics::Bias_Default));
+    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
 
     if (isCorner) {
         if (reverseLayout) {
@@ -7012,7 +7191,7 @@ bool Style::drawHeaderSectionControl(const QStyleOption *option, QPainter *paint
     }
 
     // separators
-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), Metrics::Bias_Default));
+    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
 
     // If the separator is next to a "HeaderEmptyArea", skip it and let that draw
     // the separator instead. This means that those separators are only visible when necessary.
@@ -7069,7 +7248,7 @@ bool Style::drawHeaderEmptyAreaControl(const QStyleOption *option, QPainter *pai
     }
 
     // separators
-    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), 0.2));
+    painter->setPen(_helper->alphaColor(palette.color(QPalette::WindowText), _helper->frameIntensityBias()));
 
     if (horizontal) {
         // 26aa20407d in qtbase introduced a 1px empty area in reversed horizontal headers. Ignore it.
@@ -7238,7 +7417,7 @@ bool Style::drawTabBarTabShapeControl(const QStyleOption *option, QPainter *pain
     }
 
     // overlap
-    // for QtQuickControls, ovelap is already accounted of in the option. Unlike in the qwidget case
+    // for QtQuickControls, overlap is already accounted for in the option. Unlike in the qwidget case
     const int overlap = isQtQuickControl ? 0 : Metrics::TabBar_TabOverlap;
 
     // adjust rect and define corners based on tabbar orientation
@@ -7611,7 +7790,7 @@ bool Style::drawGroupBoxComplexControl(const QStyleOptionComplex *option, QPaint
         frame.lineWidth = groupBoxOption->lineWidth;
         frame.midLineWidth = groupBoxOption->midLineWidth;
         frame.rect = subControlRect(CC_GroupBox, option, SC_GroupBoxFrame, widget);
-        BreezePrivate::PainterStateSaver pss(painter);
+        KlassyPrivate::PainterStateSaver pss(painter);
         QRegion region(groupBoxOption->rect);
         if (!groupBoxOption->text.isEmpty()) {
             bool ltr = groupBoxOption->direction == Qt::LeftToRight;
@@ -7630,7 +7809,7 @@ bool Style::drawGroupBoxComplexControl(const QStyleOptionComplex *option, QPaint
 
     // Draw title
     if ((groupBoxOption->subControls & QStyle::SC_GroupBoxLabel) && !groupBoxOption->text.isEmpty()) {
-        BreezePrivate::PainterStateSaver painterStateSaver(painter);
+        KlassyPrivate::PainterStateSaver painterStateSaver(painter);
 
         painter->setFont(font);
 
@@ -7731,7 +7910,7 @@ bool Style::drawToolButtonComplexControl(const QStyleOptionComplex *option, QPai
     // copy option and alter palette
     QStyleOptionToolButton copy(*toolButtonOption);
 
-    const auto menuStyle = BreezePrivate::toolButtonMenuArrowStyle(option);
+    const auto menuStyle = KlassyPrivate::toolButtonMenuArrowStyle(option);
 
     const auto buttonRect(subControlRect(CC_ToolButton, option, SC_ToolButton, widget));
     const auto menuRect(subControlRect(CC_ToolButton, option, SC_ToolButtonMenu, widget));
@@ -7749,7 +7928,7 @@ bool Style::drawToolButtonComplexControl(const QStyleOptionComplex *option, QPai
     }
 
     // arrow
-    if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::SubControl) {
+    if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::SubControl) {
         copy.rect = menuRect;
         drawPrimitive(PE_IndicatorButtonDropDown, &copy, painter, widget);
 
@@ -7758,13 +7937,13 @@ bool Style::drawToolButtonComplexControl(const QStyleOptionComplex *option, QPai
         copy.state &= ~State_On;
         drawPrimitive(PE_IndicatorArrowDown, &copy, painter, widget);
 
-    } else if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineSmall || menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineLarge) {
+    } else if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineSmall || menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineLarge) {
         copy.rect = menuRect;
         copy.state &= ~State_MouseOver;
         copy.state &= ~State_Sunken;
         copy.state &= ~State_On;
 
-        if (menuStyle == BreezePrivate::ToolButtonMenuArrowStyle::InlineSmall) {
+        if (menuStyle == KlassyPrivate::ToolButtonMenuArrowStyle::InlineSmall) {
             drawIndicatorArrowPrimitive(ArrowDown, &copy, painter, widget);
         } else {
             if (option->direction == Qt::RightToLeft) {
@@ -8230,7 +8409,7 @@ bool Style::drawScrollBarComplexControl(const QStyleOptionComplex *option, QPain
             separatorRect = alignedRect(option->direction, Qt::AlignLeft, QSize(PenWidth::Frame, option->rect.height()), option->rect);
         }
 
-        _helper->renderScrollBarBorder(painter, separatorRect, _helper->alphaColor(option->palette.color(QPalette::Text), Metrics::Bias_Default));
+        _helper->renderScrollBarBorder(painter, separatorRect, _helper->alphaColor(option->palette.color(QPalette::Text), _helper->frameIntensityBias()));
     }
 
     // render full groove directly, rather than using the addPage and subPage control element methods
@@ -8692,18 +8871,6 @@ QIcon Style::toolBarExtensionIcon(StandardPixmap standardPixmap, const QStyleOpt
     return icon;
 }
 
-bool Style::isTabletMode() const
-{
-    if (qEnvironmentVariableIsSet("BREEZE_IS_TABLET_MODE")) {
-        return qEnvironmentVariableIntValue("BREEZE_IS_TABLET_MODE");
-    }
-#if BREEZE_HAVE_QTQUICK
-    return TabletModeWatcher::self()->isTabletMode();
-#else
-    return false;
-#endif
-}
-
 //____________________________________________________________________________________
 QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOption *option, const QWidget *widget) const
 {
@@ -8741,6 +8908,8 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
         palette = QApplication::palette();
     }
 
+    auto decorationConfig = _helper->decorationConfig();
+
     // generate a different DecorationColors for buttons on a toolbar. These set the titlebar background to the toolbar background, and use the inactive button
     // states
     DecorationColors decorationColorsToolbar(false, true);
@@ -8748,9 +8917,9 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
     const QColor toolbarBase(palette.color(QPalette::Window));
     const QColor toolbarText(KColorUtils::mix(toolbarBase, palette.color(QPalette::WindowText), 0.7));
     // generate inactive decoration colours only
-    decorationColorsToolbar.generateDecorationColors(palette, _helper->decorationConfig(), QColor(), QColor(), toolbarText, toolbarBase, "", true, false);
+    decorationColorsToolbar.generateDecorationColors(palette, decorationConfig, QColor(), QColor(), toolbarText, toolbarBase, "", true, false);
     DecorationButtonPalette decorationButtonPaletteToolbar(buttonType);
-    decorationButtonPaletteToolbar.generate(_helper->decorationConfig(),
+    decorationButtonPaletteToolbar.generate(decorationConfig,
                                             _helper->decorationColors()->active(),
                                             decorationColorsToolbar.inactive(),
                                             true,
@@ -8758,7 +8927,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
     // active button states which are used for MDI titlebars only
     DecorationButtonPalette decorationButtonPaletteMdi(buttonType);
-    decorationButtonPaletteMdi.generate(_helper->decorationConfig(),
+    decorationButtonPaletteMdi.generate(decorationConfig,
                                         _helper->decorationColors()->active(),
                                         decorationColorsToolbar.inactive(),
                                         true,
@@ -8768,6 +8937,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
     struct IconData {
         QIcon::Mode _mode;
         QIcon::State _state;
+        bool _bold;
         QColor _foregroundColor;
         bool _cutOutForeground;
         QColor _backgroundColor;
@@ -8779,6 +8949,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
         // state off icons
         {QIcon::Normal, // used for standard widgets and inactive MDI window titlebars (hence using inactive colours)
          QIcon::Off,
+         false,
          decorationButtonPaletteToolbar.inactive()->foregroundNormal,
          decorationButtonPaletteToolbar.inactive()->cutOutForegroundNormal,
          decorationButtonPaletteToolbar.inactive()->backgroundNormal,
@@ -8786,6 +8957,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
         {QIcon::Selected, // used for active MDI window titlebars
          QIcon::Off,
+         false,
          decorationButtonPaletteMdi.active()->foregroundNormal,
          decorationButtonPaletteMdi.active()->cutOutForegroundNormal,
          decorationButtonPaletteMdi.active()->backgroundNormal,
@@ -8793,6 +8965,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
         {QIcon::Active, // hover colours, standard widgets and inactive MDI titlebars
          QIcon::Off,
+         true,
          decorationButtonPaletteToolbar.inactive()->foregroundHover,
          decorationButtonPaletteToolbar.inactive()->cutOutForegroundHover,
          decorationButtonPaletteToolbar.inactive()->backgroundHover,
@@ -8800,6 +8973,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
         {QIcon::Disabled,
          QIcon::Off,
+         false,
          ColorTools::alphaMix(decorationButtonPaletteToolbar.inactive()->foregroundNormal, 0.2),
          false,
          ColorTools::alphaMix(decorationButtonPaletteToolbar.inactive()->backgroundNormal, 0.2),
@@ -8808,6 +8982,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
         // state on icons
         {QIcon::Normal, // Pressed colours on a standard widget / inactive
          QIcon::On,
+         true,
          decorationButtonPaletteToolbar.inactive()->foregroundPress,
          decorationButtonPaletteToolbar.inactive()->cutOutForegroundPress,
          decorationButtonPaletteToolbar.inactive()->backgroundPress,
@@ -8815,6 +8990,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
         {QIcon::Selected, // Pressed colours on MDI active titlebar
          QIcon::On,
+         true,
          decorationButtonPaletteMdi.active()->foregroundPress,
          decorationButtonPaletteMdi.active()->cutOutForegroundPress,
          decorationButtonPaletteMdi.active()->backgroundPress,
@@ -8822,6 +8998,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
 
         {QIcon::Active, // Same as Normal::On -- needed like this for compatibility in drawToolButtonLabelControl
          QIcon::On,
+         true,
          decorationButtonPaletteToolbar.inactive()->foregroundPress,
          decorationButtonPaletteToolbar.inactive()->cutOutForegroundPress,
          decorationButtonPaletteToolbar.inactive()->backgroundPress,
@@ -8830,6 +9007,7 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
         // This is unused elsewhere, so use instead for Hovered on an active MDI titlebar (drawTitleBarComplexControl modified to use this in Klassy)
         {QIcon::Disabled,
          QIcon::On,
+         true,
          decorationButtonPaletteMdi.active()->foregroundHover,
          decorationButtonPaletteMdi.active()->cutOutForegroundHover,
          decorationButtonPaletteMdi.active()->backgroundHover,
@@ -8843,6 +9021,15 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
     // output icon
     QIcon icon;
 
+    const auto direction = option ? option->direction : (widget ? widget->layoutDirection() : QGuiApplication::layoutDirection());
+    bool rightToLeft = direction == Qt::LayoutDirection::RightToLeft;
+
+    auto boldIconConfig = decorationConfig->boldButtonIcons();
+    bool forceFine = boldIconConfig == InternalSettings::EnumBoldButtonIcons::Fine
+        || (qApp->devicePixelRatio() < 1.2
+            && (boldIconConfig == InternalSettings::EnumBoldButtonIcons::BoldActiveHiDpi
+                || boldIconConfig == InternalSettings::EnumBoldButtonIcons::BoldHiDpiOnly));
+
     for (const IconData &iconData : iconTypes) {
         for (const int &iconSize : iconSizes) {
             // create pixmap
@@ -8855,11 +9042,13 @@ QIcon Style::titleBarButtonIcon(StandardPixmap standardPixmap, const QStyleOptio
                                             pixmap.rect(),
                                             buttonType,
                                             buttonChecked,
+                                            iconData._bold && !forceFine,
                                             iconData._foregroundColor,
                                             iconData._cutOutForeground,
                                             iconData._backgroundColor,
                                             iconData._outlineColor,
-                                            palette);
+                                            palette,
+                                            rightToLeft);
 
             painter.end();
 

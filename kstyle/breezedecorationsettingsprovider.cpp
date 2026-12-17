@@ -12,7 +12,7 @@
 #include <QRegularExpression>
 #include <QTextStream>
 
-namespace Breeze
+namespace Klassy
 {
 
 DecorationSettingsProvider *DecorationSettingsProvider::s_self = nullptr;
@@ -49,7 +49,7 @@ void DecorationSettingsProvider::reconfigure()
 
     DecorationExceptionList exceptions;
     exceptions.readConfig(m_config);
-    m_exceptions = exceptions.getDefault();
+    m_exceptions = exceptions.getBundled();
     m_exceptions.append(exceptions.get());
 }
 

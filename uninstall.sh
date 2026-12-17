@@ -17,13 +17,13 @@ confirm() {
 }
 
 uninstall() {
-    make uninstall && echo "Uninstalled successfully!"
+    sudo make uninstall && echo "Uninstalled successfully!"
 }
 
 cleanup() {
     cd $ORIGINAL_DIR
 
-    rm -rf build
+    sudo rm -rf build
 }
 
 # Recreate install manifest and uninstall

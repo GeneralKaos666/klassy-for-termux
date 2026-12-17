@@ -1,108 +1,42 @@
 /*
- * SPDX-FileCopyrightText: 2022-2024 Paul A McAuley <kde@paulmcauley.com>
+ * SPDX-FileCopyrightText: 2022-2026 Paul A McAuley <kde@paulmcauley.com>
  *
  * SPDX-License-Identifier: GPL-2.0-only OR GPL-3.0-only OR LicenseRef-KDE-Accepted-GPL
  */
 
 #include "renderdecorationbuttonicon.h"
 #include "styleark.h"
-#include "stylearkopal.h"
-#include "stylearkopalleft.h"
-#include "stylefluent.h"
-#include "stylekisweet.h"
-#include "stylekite.h"
-#include "styleklasse.h"
-#include "stylemetro.h"
+#include "stylecairn.h"
+#include "stylecairncentered.h"
+#include "stylecairndynamic.h"
 #include "styleoxygen.h"
-#include "stylesuessigkite.h"
-#include "styletraditional.h"
 #include "systemicontheme.h"
 #include <algorithm>
 #include <cmath>
 
-namespace Breeze
+namespace Klassy
 {
 
-std::pair<std::unique_ptr<RenderDecorationButtonIcon>, int> RenderDecorationButtonIcon::factory(const QSharedPointer<Breeze::InternalSettings> internalSettings,
-                                                                                                QPainter *painter,
-                                                                                                const bool fromKstyle,
-                                                                                                const bool boldButtonIcons,
-                                                                                                const qreal devicePixelRatio,
-                                                                                                const QPointF &deviceOffsetFromZeroReference,
-                                                                                                const bool forceEvenSquares)
+std::pair<std::unique_ptr<RenderDecorationButtonIcon>, int> RenderDecorationButtonIcon::factory(const QSharedPointer<Klassy::InternalSettings> internalSettings,
+                                                                                                QPainter *painter)
 {
     switch (internalSettings->buttonIconStyle()) {
-    case InternalSettings::EnumButtonIconStyle::StyleKite:
+    case InternalSettings::EnumButtonIconStyle::CairnDynamic:
     default:
-        return {
-            std::make_unique<RenderStyleKite18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleSuessigKite:
-        return {std::make_unique<RenderStyleSuessigKite18By18>(painter,
-                                                               fromKstyle,
-                                                               boldButtonIcons,
-                                                               devicePixelRatio,
-                                                               deviceOffsetFromZeroReference,
-                                                               forceEvenSquares),
-                18};
-    case InternalSettings::EnumButtonIconStyle::StyleOxygen:
-        return {
-            std::make_unique<RenderStyleOxygen18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleKlasse:
-        return {
-            std::make_unique<RenderStyleKlasse18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleTraditional:
-        return {std::make_unique<RenderStyleTraditional18By18>(painter,
-                                                               fromKstyle,
-                                                               boldButtonIcons,
-                                                               devicePixelRatio,
-                                                               deviceOffsetFromZeroReference,
-                                                               forceEvenSquares),
-                18};
-    case InternalSettings::EnumButtonIconStyle::StyleMetro:
-        return {
-            std::make_unique<RenderStyleMetro18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleFluent:
-        return {
-            std::make_unique<RenderStyleFluent18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleArk:
-        return {std::make_unique<RenderStyleArk18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-                18};
-    case InternalSettings::EnumButtonIconStyle::StyleArkopal:
-        return {
-            std::make_unique<RenderStyleArkopal18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
-    case InternalSettings::EnumButtonIconStyle::StyleArkopalLeft:
-        return {std::make_unique<RenderStyleArkopalLeft18By18>(painter,
-                                                               fromKstyle,
-                                                               boldButtonIcons,
-                                                               devicePixelRatio,
-                                                               deviceOffsetFromZeroReference,
-                                                               forceEvenSquares),
-                18};
-    case InternalSettings::EnumButtonIconStyle::StyleKisweet:
-        return {
-            std::make_unique<RenderStyleKisweet18By18>(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetFromZeroReference, forceEvenSquares),
-            18};
+        return {std::make_unique<RenderCairnDynamic18By18>(painter), 18};
+    case InternalSettings::EnumButtonIconStyle::CairnCentered:
+        return {std::make_unique<RenderCairnCentered18By18>(painter), 18};
+    case InternalSettings::EnumButtonIconStyle::Cairn:
+        return {std::make_unique<RenderCairn18By18>(painter), 18};
+    case InternalSettings::EnumButtonIconStyle::Oxygen:
+        return {std::make_unique<RenderOxygen18By18>(painter), 18};
+    case InternalSettings::EnumButtonIconStyle::Ark:
+        return {std::make_unique<RenderArk18By18>(painter), 18};
     }
 }
 
-RenderDecorationButtonIcon::RenderDecorationButtonIcon(QPainter *painter,
-                                                       const bool fromKstyle,
-                                                       const bool boldButtonIcons,
-                                                       const qreal devicePixelRatio,
-                                                       const QPointF &deviceOffsetFromZeroReference,
-                                                       const bool forceEvenSquares)
+RenderDecorationButtonIcon::RenderDecorationButtonIcon(QPainter *painter)
     : m_painter(painter)
-    , m_fromKstyle(fromKstyle)
-    , m_boldButtonIcons(boldButtonIcons)
-    , m_devicePixelRatio(devicePixelRatio)
-    , m_deviceOffsetFromZeroReference(deviceOffsetFromZeroReference)
-    , m_forceEvenSquares(forceEvenSquares)
 {
 }
 
@@ -176,11 +110,20 @@ void RenderDecorationButtonIcon::renderIcon(DecorationButtonType type, bool chec
         renderContextHelpIcon();
         break;
 
+    case DecorationButtonType::ExcludeFromCapture:
+        renderExcludeFromCaptureIcon();
+        break;
+
     default:
         break;
     }
 
     m_painter->restore();
+}
+
+bool RenderDecorationButtonIcon::roundedPenWidthIsOdd(const QPen &pen)
+{
+    return (qRound(penWidthToDevice(pen)) % 2 != 0);
 }
 
 bool RenderDecorationButtonIcon::roundedPenWidthIsOdd(const QPen &pen, qreal &outputRoundedPenWidth, const qreal boldingFactor)

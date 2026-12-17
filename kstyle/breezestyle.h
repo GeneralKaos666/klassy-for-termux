@@ -33,12 +33,12 @@
 
 class QDialogButtonBox;
 
-namespace BreezePrivate
+namespace KlassyPrivate
 {
 class TabBarData;
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 class Animations;
@@ -156,6 +156,9 @@ protected Q_SLOTS:
     void globalConfigurationChanged(int type, int arg);
     void loadGlobalAnimationSettings();
 
+    //* reload the Plasma desktop theme palette used for plasmashell menus, on Plasma theme change
+    void updatePlasmaThemeMenuPalette();
+
     //* standard icons
     QIcon standardIconImplementation(StandardPixmap, const QStyleOption *, const QWidget *) const;
 
@@ -172,8 +175,6 @@ protected:
 private:
     //* load configuration
     void loadConfiguration();
-
-    bool isTabletMode() const;
 
     //*@name subelementRect specialized functions
     //@{
@@ -344,7 +345,7 @@ private:
 
     //*@}
 
-    //*@name complex ontrols specialized functions
+    //*@name complex controls specialized functions
     //@{
     bool drawGroupBoxComplexControl(const QStyleOptionComplex *, QPainter *, const QWidget *) const;
     bool drawToolButtonComplexControl(const QStyleOptionComplex *, QPainter *, const QWidget *) const;
@@ -477,7 +478,7 @@ private:
     This is needed to implement custom number of buttons in scrollbars,
     as well as proper mouse-hover
     */
-    inline bool preceeds(const QPoint &, const QRect &, const QStyleOption *) const;
+    inline bool precedes(const QPoint &, const QRect &, const QStyleOption *) const;
 
     //* return which arrow button is hit by point for scrollbar double buttons
     inline QStyle::SubControl scrollBarHitTest(const QRect &, const QPoint &, const QStyleOption *) const;
@@ -522,7 +523,7 @@ private:
     std::unique_ptr<SplitterFactory> _splitterFactory;
     std::unique_ptr<ToolsAreaManager> _toolsAreaManager;
     std::unique_ptr<WidgetExplorer> _widgetExplorer;
-    std::unique_ptr<BreezePrivate::TabBarData> _tabBarData;
+    std::unique_ptr<KlassyPrivate::TabBarData> _tabBarData;
 
     //* icon hash
     using IconCache = QHash<StandardPixmap, QIcon>;
@@ -554,7 +555,7 @@ private:
 };
 
 //_________________________________________________________________________
-bool Style::preceeds(const QPoint &point, const QRect &bound, const QStyleOption *option) const
+bool Style::precedes(const QPoint &point, const QRect &bound, const QStyleOption *option) const
 {
     if (option->state & QStyle::State_Horizontal) {
         if (option->direction == Qt::LeftToRight) {

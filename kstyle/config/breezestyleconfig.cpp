@@ -14,31 +14,18 @@
 #include "dbusmessages.h"
 #endif
 
-#include <KPluginMetaData>
 #include <QDialog>
 #include <QRegularExpression>
 
 extern "C" {
 Q_DECL_EXPORT QWidget *allocate_kstyle_config(QWidget *parent)
 {
-    return new Breeze::StyleConfig(parent);
+    return new Klassy::StyleConfig(parent);
 }
 }
 
-namespace Breeze
+namespace Klassy
 {
-namespace
-{
-QString styleConfigModuleSpecifier()
-{
-    KPluginMetaData metaData(QStringLiteral("kstyle_config/klassystyleconfig"));
-    if (metaData.isValid()) {
-        return QStringLiteral("kstyle_config/klassystyleconfig");
-    }
-
-    return QStringLiteral("libplugins_kstyle_config_klassystyleconfig.so");
-}
-}
 
 //__________________________________________________________________
 StyleConfig::StyleConfig(QWidget *parent)
@@ -49,8 +36,7 @@ StyleConfig::StyleConfig(QWidget *parent)
     QDialog *parentDialog = qobject_cast<QDialog *>(parent);
     if (parentDialog && QCoreApplication::applicationName() == QStringLiteral("systemsettings")) {
         parentDialog->close();
-        const QByteArray command = QStringLiteral("kcmshell6 %1 &").arg(styleConfigModuleSpecifier()).toLocal8Bit();
-        system(command.constData());
+        system("kcmshell6 kstyle_config/klassystyleconfig &");
     }
 
     setupUi(this);
@@ -113,6 +99,7 @@ StyleConfig::StyleConfig(QWidget *parent)
 
     connect(_windowDragMode, SIGNAL(currentIndexChanged(int)), SLOT(updateChanged()));
     connect(_menuOpacity, &QAbstractSlider::valueChanged, this, &StyleConfig::updateChanged);
+    connect(_menuUsePlasmaTheme, &QAbstractButton::toggled, this, &StyleConfig::updateChanged);
 
     // only enable _autoHideArrows when an arrow button is selected to be displayed
     connect(_scrollBarAddLineButtons, SIGNAL(currentIndexChanged(int)), SLOT(setEnabledAutoHideArrows()));
@@ -149,6 +136,7 @@ void StyleConfig::save()
     StyleConfigData::setScrollBarMinSliderHeight(_scrollBarMinSliderHeight->value());
     StyleConfigData::setWindowDragMode(_windowDragMode->currentIndex());
     StyleConfigData::setMenuOpacity(_menuOpacity->value());
+    StyleConfigData::setMenuUsePlasmaTheme(_menuUsePlasmaTheme->isChecked());
 
     StyleConfigData::self()->save();
     _configuration->sync();
@@ -253,6 +241,8 @@ void StyleConfig::updateChanged()
         modified = true;
     else if (_menuOpacity->value() != StyleConfigData::menuOpacity())
         modified = true;
+    else if (_menuUsePlasmaTheme->isChecked() != StyleConfigData::menuUsePlasmaTheme())
+        modified = true;
 
     emit changed(modified);
 }
@@ -289,6 +279,7 @@ void StyleConfig::load()
     _scrollBarMinSliderHeight->setValue(StyleConfigData::scrollBarMinSliderHeight());
     _windowDragMode->setCurrentIndex(StyleConfigData::windowDragMode());
     _menuOpacity->setValue(StyleConfigData::menuOpacity());
+    _menuUsePlasmaTheme->setChecked(StyleConfigData::menuUsePlasmaTheme());
 }
 
 void StyleConfig::kPageWidgetChanged(KPageWidgetItem *current, KPageWidgetItem *before)

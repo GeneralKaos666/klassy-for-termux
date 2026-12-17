@@ -11,11 +11,11 @@
 #include "breezeconfigwidget.h"
 #include "dbusmessages.h"
 #include "decorationexceptionlist.h"
+#include "plasmatools.h"
 #include "presetsmodel.h"
 #include "renderdecorationbuttonicon.h"
 
 #include <KLocalizedString>
-#include <KPluginMetaData>
 
 #include <QIcon>
 #include <QRegularExpression>
@@ -39,20 +39,8 @@ void cleanupKlassydecorationConfigQrc()
     Q_CLEANUP_RESOURCE(klassydecoration_config);
 }
 
-namespace Breeze
+namespace Klassy
 {
-namespace
-{
-QString decorationConfigModuleSpecifier()
-{
-    KPluginMetaData metaData(QStringLiteral("org.kde.kdecoration3.kcm/kcm_klassydecoration.so"));
-    if (metaData.isValid()) {
-        return QStringLiteral("org.kde.kdecoration3.kcm/kcm_klassydecoration.so");
-    }
-
-    return QStringLiteral("libplugins_org.kde.kdecoration3.kcm_kcm_klassydecoration.so");
-}
-}
 
 //_________________________________________________________
 ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const QVariantList & /*args*/)
@@ -63,12 +51,13 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
 {
     // this is a hack to get an Apply button
     if (widget() && QCoreApplication::applicationName() == QStringLiteral("systemsettings")) {
-        const QByteArray command = QStringLiteral("kcmshell6 %1 &").arg(decorationConfigModuleSpecifier()).toLocal8Bit();
-        system(command.constData());
+        system("kcmshell6 org.kde.kdecoration3.kcm/kcm_klassydecoration.so &");
         if (widget()->window()) {
             widget()->window()->close();
         }
     }
+    m_isRightToLeft = (QGuiApplication::layoutDirection() == Qt::LayoutDirection::RightToLeft);
+
     setButtons(KCModule::Default | KCModule::Apply);
 
     initKlassydecorationConfigQrc();
@@ -76,11 +65,7 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
     // configuration
     m_ui.setupUi(widget());
 
-#if KDECORATION_VERSION < KDECORATION_VERSION_CHECK(6, 5, 0)
-    m_ui.roundAllCornersWhenNoBorders->setEnabled(false);
-#endif
-
-    m_ui.defaultExceptions->setKConfig(m_configuration, m_presetsConfiguration);
+    m_ui.bundledExceptions->setKConfig(m_configuration, m_presetsConfiguration);
     m_ui.exceptions->setKConfig(m_configuration, m_presetsConfiguration);
 
     // add the "Presets..." button
@@ -105,14 +90,14 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
         }
     }
 
-    // hide the push buttons for default exceptions
-    QList<QPushButton *> defaultPushButtons = m_ui.defaultExceptions->findChildren<QPushButton *>();
-    for (QPushButton *defaultPushButton : defaultPushButtons) {
-        QSizePolicy spRetain = defaultPushButton->sizePolicy();
+    // hide the push buttons for bundled exceptions
+    QList<QPushButton *> bundledPushButtons = m_ui.bundledExceptions->findChildren<QPushButton *>();
+    for (QPushButton *bundledPushButton : bundledPushButtons) {
+        QSizePolicy spRetain = bundledPushButton->sizePolicy();
         spRetain.setRetainSizeWhenHidden(true);
-        defaultPushButton->setSizePolicy(spRetain);
+        bundledPushButton->setSizePolicy(spRetain);
 
-        defaultPushButton->hide();
+        bundledPushButton->hide();
     }
 
     m_unlockedIcon.addFile(QStringLiteral(":/klassy_config_icons/object-unlocked-symbolic.svg"), QSize(16, 16));
@@ -143,7 +128,7 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
     // the displayed colours in the ButtonColors UI depend upon ButtonBehaviour
     connect(m_buttonBehaviourDialog, &ButtonBehaviour::saved, m_buttonColorsDialog, &ButtonColors::loadButtonPaletteColorsIcons);
 
-    // the titlbar opacity can vary with matchTitleBarToApplicationColor option
+    // the titlebar opacity can vary with matchTitleBarToApplicationColor option
     connect(m_ui.matchTitleBarToApplicationColor, &QAbstractButton::clicked, m_titleBarOpacityDialog, &TitleBarOpacity::load);
 
     // update the horizontal header icons in-case the icon style has changed
@@ -177,6 +162,7 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
     connect(m_ui.matchTitleBarToApplicationColor, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.drawBackgroundGradient, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.drawTitleBarSeparator, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
+    connect(m_ui.titleBarSeparatorThickness, SIGNAL(valueChanged(double)), SLOT(updateChanged()), Qt::ConnectionType::DirectConnection);
     connect(m_ui.boldTitle, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.underlineTitle, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.useTitleBarColorForAllBorders, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
@@ -190,10 +176,8 @@ ConfigWidget::ConfigWidget(QObject *parent, const KPluginMetaData &data, const Q
     connect(m_ui.animationsEnabled, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.animationsSpeedRelativeSystem, SIGNAL(valueChanged(int)), SLOT(updateChanged()));
 
-    connect(m_ui.colorizeWindowOutlineWithButton, &QAbstractButton::toggled, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
-
     // track exception changes
-    connect(m_ui.defaultExceptions, &ExceptionListWidget::changed, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
+    connect(m_ui.bundledExceptions, &ExceptionListWidget::changed, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
     connect(m_ui.exceptions, &ExceptionListWidget::changed, this, &ConfigWidget::updateChanged, Qt::ConnectionType::DirectConnection);
 
     QApplication::instance()->installEventFilter(this); // to monitor palette changes in the app (can't get them from this)
@@ -230,6 +214,7 @@ void ConfigWidget::load()
     m_ui.matchTitleBarToApplicationColor->setChecked(m_internalSettings->matchTitleBarToApplicationColor());
     m_ui.drawBackgroundGradient->setChecked(m_internalSettings->drawBackgroundGradient());
     m_ui.drawTitleBarSeparator->setChecked(m_internalSettings->drawTitleBarSeparator());
+    m_ui.titleBarSeparatorThickness->setValue(m_internalSettings->titleBarSeparatorThickness());
     m_ui.boldTitle->setChecked(m_internalSettings->boldTitle());
     m_ui.underlineTitle->setChecked(m_internalSettings->underlineTitle());
     m_ui.animationsEnabled->setChecked(m_internalSettings->animationsEnabled());
@@ -237,8 +222,6 @@ void ConfigWidget::load()
     m_ui.useTitleBarColorForAllBorders->setChecked(m_internalSettings->useTitleBarColorForAllBorders());
     m_ui.roundAllCornersWhenNoBorders->setChecked(m_internalSettings->roundAllCornersWhenNoBorders());
     m_ui.forceColorizeSystemIcons->setChecked(m_internalSettings->forceColorizeSystemIcons());
-
-    m_ui.colorizeWindowOutlineWithButton->setChecked(m_internalSettings->colorizeWindowOutlineWithButton());
 
     onIconsChanged();
 
@@ -255,12 +238,12 @@ void ConfigWidget::load()
     // load exceptions
     DecorationExceptionList exceptions;
     exceptions.readConfig(m_configuration);
-    if (exceptions.numberDefaults()) {
-        m_ui.defaultExceptions->setExceptions(exceptions.getDefault());
+    if (exceptions.numberBundled()) {
+        m_ui.bundledExceptions->setExceptions(exceptions.getBundled());
     } else {
-        m_ui.defaultExceptions->hide();
-        m_ui.defaultExceptionsLabel->hide();
-        m_ui.defaultExceptionsSpacer->setGeometry(QRect());
+        m_ui.bundledExceptions->hide();
+        m_ui.bundledExceptionsLabel->hide();
+        m_ui.bundledExceptionsSpacer->setGeometry(QRect());
     }
     m_ui.exceptions->setExceptions(exceptions.get());
     setNeedsSave(false);
@@ -290,6 +273,7 @@ void ConfigWidget::saveMain(QString saveAsPresetName)
     m_internalSettings->setMatchTitleBarToApplicationColor(m_ui.matchTitleBarToApplicationColor->isChecked());
     m_internalSettings->setDrawBackgroundGradient(m_ui.drawBackgroundGradient->isChecked());
     m_internalSettings->setDrawTitleBarSeparator(m_ui.drawTitleBarSeparator->isChecked());
+    m_internalSettings->setTitleBarSeparatorThickness(m_ui.titleBarSeparatorThickness->value());
     m_internalSettings->setBoldTitle(m_ui.boldTitle->isChecked());
     m_internalSettings->setUnderlineTitle(m_ui.underlineTitle->isChecked());
     m_internalSettings->setAnimationsEnabled(m_ui.animationsEnabled->isChecked());
@@ -297,7 +281,6 @@ void ConfigWidget::saveMain(QString saveAsPresetName)
     m_internalSettings->setUseTitleBarColorForAllBorders(m_ui.useTitleBarColorForAllBorders->isChecked());
     m_internalSettings->setRoundAllCornersWhenNoBorders(m_ui.roundAllCornersWhenNoBorders->isChecked());
     m_internalSettings->setForceColorizeSystemIcons(m_ui.forceColorizeSystemIcons->isChecked());
-    m_internalSettings->setColorizeWindowOutlineWithButton(m_ui.colorizeWindowOutlineWithButton->isChecked());
 
     m_systemIconGenerationDialog->save(false);
     m_buttonSizingDialog->save(false);
@@ -313,7 +296,7 @@ void ConfigWidget::saveMain(QString saveAsPresetName)
 
     // get list of exceptions and write
     InternalSettingsList exceptions(m_ui.exceptions->exceptions());
-    InternalSettingsList defaultExceptions(m_ui.defaultExceptions->exceptions());
+    InternalSettingsList defaultExceptions(m_ui.bundledExceptions->exceptions());
     DecorationExceptionList(exceptions, defaultExceptions).writeConfig(m_configuration);
 
     // sync configuration for exceptions
@@ -366,12 +349,12 @@ void ConfigWidget::defaults()
     m_ui.animationsEnabled->setChecked(m_internalSettings->animationsEnabled());
     m_ui.animationsSpeedRelativeSystem->setValue(m_internalSettings->animationsSpeedRelativeSystem());
     m_ui.drawTitleBarSeparator->setChecked(m_internalSettings->drawTitleBarSeparator());
+    m_ui.titleBarSeparatorThickness->setValue(m_internalSettings->titleBarSeparatorThickness());
     m_ui.boldTitle->setChecked(m_internalSettings->boldTitle());
     m_ui.underlineTitle->setChecked(m_internalSettings->underlineTitle());
     m_ui.useTitleBarColorForAllBorders->setChecked(m_internalSettings->useTitleBarColorForAllBorders());
     m_ui.roundAllCornersWhenNoBorders->setChecked(m_internalSettings->roundAllCornersWhenNoBorders());
     m_ui.forceColorizeSystemIcons->setChecked(m_internalSettings->forceColorizeSystemIcons());
-    m_ui.colorizeWindowOutlineWithButton->setChecked(m_internalSettings->colorizeWindowOutlineWithButton());
 
     // set defaults in dialogs
     m_systemIconGenerationDialog->defaults();
@@ -385,13 +368,13 @@ void ConfigWidget::defaults()
 
     updateWindowControlPreviewIcons();
 
-    // load default exceptions and refresh (leave user-set exceptions alone)
+    // load bundled exceptions and refresh default enabled states (leave user-set exceptions alone)
     DecorationExceptionList exceptions;
     exceptions.readConfig(m_configuration, true);
-    if (exceptions.numberDefaults()) {
-        m_ui.defaultExceptions->setExceptions(exceptions.getDefault());
+    if (exceptions.numberBundled()) {
+        m_ui.bundledExceptions->setExceptions(exceptions.getBundled());
     } else {
-        m_ui.defaultExceptions->hide();
+        m_ui.bundledExceptions->hide();
     }
 
     onIconsChanged();
@@ -464,6 +447,8 @@ void ConfigWidget::updateChanged()
 
     if (m_ui.drawTitleBarSeparator->isChecked() != m_internalSettings->drawTitleBarSeparator())
         modified = true;
+    else if (qAbs(m_ui.titleBarSeparatorThickness->value() - m_internalSettings->titleBarSeparatorThickness()) > 0.001)
+        modified = true;
     else if (m_ui.boldTitle->isChecked() != m_internalSettings->boldTitle())
         modified = true;
     else if (m_ui.underlineTitle->isChecked() != m_internalSettings->underlineTitle())
@@ -492,8 +477,6 @@ void ConfigWidget::updateChanged()
         modified = true;
     else if (qAbs(m_ui.cornerRadius->value() - m_internalSettings->windowCornerRadius()) > 0.001)
         modified = true;
-    else if (m_ui.colorizeWindowOutlineWithButton->isChecked() != m_internalSettings->colorizeWindowOutlineWithButton())
-        modified = true;
 
     // animations
     else if (m_ui.animationsEnabled->isChecked() != m_internalSettings->animationsEnabled())
@@ -520,7 +503,7 @@ void ConfigWidget::updateChanged()
         modified = true;
 
     // exceptions
-    else if (m_ui.defaultExceptions->isChanged())
+    else if (m_ui.bundledExceptions->isChanged())
         modified = true;
     else if (m_ui.exceptions->isChanged())
         modified = true;
@@ -547,21 +530,12 @@ void ConfigWidget::setEnabledAnimationsSpeed()
 
 void ConfigWidget::onIconsChanged()
 {
-    if (m_ui.buttonIconStyle->currentIndex() == InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme) {
+    if (m_ui.buttonIconStyle->currentIndex() == InternalSettings::EnumButtonIconStyle::SystemIconTheme) {
         m_ui.iconSizeStackedWidget->setCurrentIndex(1);
         m_ui.iconOptionsStackedWidget->setCurrentIndex(1);
     } else {
         m_ui.iconSizeStackedWidget->setCurrentIndex(0);
         m_ui.iconOptionsStackedWidget->setCurrentIndex(0);
-    }
-
-    if (m_ui.buttonIconStyle->currentIndex() == InternalSettings::EnumButtonIconStyle::StyleKite
-        || m_ui.buttonIconStyle->currentIndex() == InternalSettings::EnumButtonIconStyle::StyleSuessigKite) {
-        m_ui.klassy_logo->setStyleSheet("border-image: url(:/klassy_config_icons/Kite_logo.svg);");
-        m_ui.klassy_logo->setMaximumSize(116, 64);
-    } else {
-        m_ui.klassy_logo->setStyleSheet("border-image: url(:/klassy_config_icons/Klassy_logo.svg);");
-        m_ui.klassy_logo->setMaximumSize(156, 64);
     }
 }
 
@@ -583,44 +557,44 @@ void ConfigWidget::buttonSizingButtonClicked()
 
 void ConfigWidget::buttonColorsButtonClicked()
 {
-    m_buttonColorsDialog->setWindowTitle(i18n("Button Colours - Klassy Settings"));
+    m_buttonColorsDialog->setWindowTitle(i18n("Button Colours — Klassy Settings"));
     m_buttonColorsDialog->setWindowIcon(QIcon::fromTheme(QStringLiteral("color-management")));
     m_buttonColorsDialog->show();
 }
 
 void ConfigWidget::buttonBehaviourButtonClicked()
 {
-    m_buttonBehaviourDialog->setWindowTitle(i18n("Button Behaviour - Klassy Settings"));
+    m_buttonBehaviourDialog->setWindowTitle(i18n("Button Behaviour — Klassy Settings"));
     m_buttonBehaviourDialog->show();
 }
 
 void ConfigWidget::titleBarSpacingButtonClicked()
 {
-    m_titleBarSpacingDialog->setWindowTitle(i18n("Titlebar Spacing - Klassy Settings"));
+    m_titleBarSpacingDialog->setWindowTitle(i18n("Titlebar Spacing — Klassy Settings"));
     m_titleBarSpacingDialog->show();
 }
 
 void ConfigWidget::titleBarOpacityButtonClicked()
 {
-    m_titleBarOpacityDialog->setWindowTitle(i18n("Titlebar Opacity - Klassy Settings"));
+    m_titleBarOpacityDialog->setWindowTitle(i18n("Titlebar Opacity — Klassy Settings"));
     m_titleBarOpacityDialog->show();
 }
 
 void ConfigWidget::shadowStyleButtonClicked()
 {
-    m_shadowStyleDialog->setWindowTitle(i18n("Shadow Style - Klassy Settings"));
+    m_shadowStyleDialog->setWindowTitle(i18n("Shadow Style — Klassy Settings"));
     m_shadowStyleDialog->show();
 }
 
 void ConfigWidget::windowOutlineStyleButtonClicked()
 {
-    m_windowOutlineStyleDialog->setWindowTitle(i18n("Window Outline Style - Klassy Settings"));
+    m_windowOutlineStyleDialog->setWindowTitle(i18n("Window Outline Style — Klassy Settings"));
     m_windowOutlineStyleDialog->show();
 }
 
 void ConfigWidget::presetsButtonClicked()
 {
-    m_loadPresetDialog->setWindowTitle(i18n("Presets - Klassy Settings"));
+    m_loadPresetDialog->setWindowTitle(i18n("Presets — Klassy Settings"));
     m_loadPresetDialog->initPresetsList();
     m_loadPresetDialog->show();
 }
@@ -681,12 +655,13 @@ void ConfigWidget::updateWindowControlPreviewIcons()
 {
     QSize size(115, 72);
     m_ui.buttonIconStyle->setIconSize(size);
+    PlasmaTools::taskManagerTypeAndSide(m_taskManagerType, m_taskManagerSide);
 
     for (int i = 0; i < InternalSettings::EnumButtonIconStyle::COUNT; i++) {
-        if (i != static_cast<int>(InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme)) {
+        if (i != static_cast<int>(InternalSettings::EnumButtonIconStyle::SystemIconTheme)) {
             generateWindowControlPreviewIcon(size, static_cast<InternalSettings::EnumButtonIconStyle::type>(i));
         } else {
-            m_ui.buttonIconStyle->setItemIcon(static_cast<int>(InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme),
+            m_ui.buttonIconStyle->setItemIcon(static_cast<int>(InternalSettings::EnumButtonIconStyle::SystemIconTheme),
                                               QIcon::fromTheme(QStringLiteral("preferences-desktop-icons")));
         }
     }
@@ -715,14 +690,19 @@ void ConfigWidget::generateWindowControlPreviewIcon(QSize size, InternalSettings
     int floatingButtonTop = (size.height() * 3 / 4) - (iconSize.height() * 3 / 4);
     int iconSpacing = 14;
 
-    bool boldIcons = (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldIconsBold
-                      || (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldIconsHiDpiOnly && dpr >= 1.2)
-                      || m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldIconsActive)
-        || (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldIconsActiveHiDpi && dpr >= 1.2);
     auto internalSettings = InternalSettingsPtr(new InternalSettings());
     internalSettings->setButtonIconStyle(iconStyle);
 
-    auto [iconRenderer, localRenderingWidth](RenderDecorationButtonIcon::factory(internalSettings, painter.get(), false, boldIcons, dpr));
+    auto [iconRenderer, localRenderingWidth](RenderDecorationButtonIcon::factory(internalSettings, painter.get()));
+    iconRenderer->setTaskManagerType(m_taskManagerType);
+    iconRenderer->setTaskManagerSide(m_taskManagerSide);
+
+    bool boldIcons = (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::Bold
+                      || (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldHiDpiOnly && dpr >= 1.2)
+                      || m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldActive)
+        || (m_ui.boldButtonIcons->currentIndex() == InternalSettings::EnumBoldButtonIcons::BoldActiveHiDpi && dpr >= 1.2);
+    iconRenderer->setBoldButtonIcons(boldIcons);
+    iconRenderer->setLeftButtonGroup(m_isRightToLeft);
 
     QPen pen("#bcc1c5");
     pen.setWidthF(PenWidth::Symbol * dpr);
@@ -853,6 +833,7 @@ void ConfigWidget::getButtonsOrderFromKwinConfig()
     buttonNames[DecorationButtonType::Maximize] = QChar('A');
     buttonNames[DecorationButtonType::Close] = QChar('X');
     buttonNames[DecorationButtonType::Spacer] = QChar('_');
+    buttonNames[DecorationButtonType::ExcludeFromCapture] = QChar('E');
 
     QString buttonsOnLeft;
     QString buttonsOnRight;
@@ -862,10 +843,10 @@ void ConfigWidget::getButtonsOrderFromKwinConfig()
     if (kwinConfig && kwinConfig->hasGroup(QStringLiteral("org.kde.kdecoration2"))) { // As of Plasma 6.3.3 this is still kdecoration2
         KConfigGroup kdecoration3Group = kwinConfig->group(QStringLiteral("org.kde.kdecoration2"));
 
-        buttonsOnLeft = kdecoration3Group.readEntry(QStringLiteral("ButtonsOnLeft"), QStringLiteral("MS"));
+        buttonsOnLeft = kdecoration3Group.readEntry(QStringLiteral("ButtonsOnLeft"), QStringLiteral("MSE"));
         buttonsOnRight = kdecoration3Group.readEntry(QStringLiteral("ButtonsOnRight"), QStringLiteral("HIAX"));
     } else {
-        buttonsOnLeft = QStringLiteral("MS");
+        buttonsOnLeft = QStringLiteral("MSE");
         buttonsOnRight = QStringLiteral("HIAX");
     }
 
@@ -953,7 +934,9 @@ void ConfigWidget::getButtonsOrderFromKwinConfig()
 
     m_allCustomizableButtonsOrder = m_visibleButtonsOrder + m_hiddenButtons;
 
-    m_visibleButtonsOrder.insert(indexOfCustom,
-                                 DecorationButtonType::Custom); // dummy Custom button inserted for illustrating colour palettes in icons
+    if (indexOfCustom >= 0) {
+        m_visibleButtonsOrder.insert(indexOfCustom,
+                                     DecorationButtonType::Custom); // dummy Custom button inserted for illustrating colour palettes in icons
+    }
 }
 }

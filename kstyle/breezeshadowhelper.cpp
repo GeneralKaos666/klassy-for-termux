@@ -27,8 +27,8 @@
 
 namespace
 {
-using Breeze::CompositeShadowParams;
-using Breeze::ShadowParams;
+using Klassy::CompositeShadowParams;
+using Klassy::ShadowParams;
 
 const CompositeShadowParams s_shadowParams[] = {
     // None
@@ -43,22 +43,22 @@ const CompositeShadowParams s_shadowParams[] = {
     CompositeShadowParams(QPoint(0, 6), ShadowParams(QPoint(0, 0), 24, 0.2), ShadowParams(QPoint(0, -3), 12, 0.1))};
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 //_____________________________________________________
 CompositeShadowParams ShadowHelper::lookupShadowParams(int shadowSizeEnum)
 {
     switch (shadowSizeEnum) {
-    case InternalSettings::EnumShadowSize::ShadowNone:
+    case InternalSettings::EnumShadowSize::None:
         return s_shadowParams[0];
-    case InternalSettings::EnumShadowSize::ShadowSmall:
+    case InternalSettings::EnumShadowSize::Small:
         return s_shadowParams[1];
-    case InternalSettings::EnumShadowSize::ShadowMedium:
+    case InternalSettings::EnumShadowSize::Medium:
         return s_shadowParams[2];
-    case InternalSettings::EnumShadowSize::ShadowLarge:
+    case InternalSettings::EnumShadowSize::Large:
         return s_shadowParams[3];
-    case InternalSettings::EnumShadowSize::ShadowVeryLarge:
+    case InternalSettings::EnumShadowSize::VeryLarge:
         return s_shadowParams[4];
     default:
         // Fallback to the Large size.
@@ -180,7 +180,9 @@ bool ShadowHelper::eventFilter(QObject *object, QEvent *event)
 //_______________________________________________________
 TileSet ShadowHelper::shadowTiles(QWidget *widget)
 {
-    CompositeShadowParams params = lookupShadowParams(_helper->decorationConfig()->shadowSize());
+    bool active = true;
+
+    CompositeShadowParams params = lookupShadowParams(_helper->decorationConfig()->shadowSize(active));
 
     if (params.isNone()) {
         return TileSet();
@@ -197,8 +199,8 @@ TileSet ShadowHelper::shadowTiles(QWidget *widget)
         return c;
     };
 
-    const QColor color = _helper->decorationConfig()->shadowColor();
-    const qreal strength = static_cast<qreal>(_helper->decorationConfig()->shadowStrength()) / 255.0;
+    const QColor color = _helper->decorationConfig()->shadowColor(active);
+    const qreal strength = static_cast<qreal>(_helper->decorationConfig()->shadowStrength(active)) / 255.0;
 
     const QSize boxSize =
         BoxShadowRenderer::calculateMinimumBoxSize(params.shadow1.radius).expandedTo(BoxShadowRenderer::calculateMinimumBoxSize(params.shadow2.radius));
@@ -405,7 +407,7 @@ void ShadowHelper::installShadows(QWidget *widget)
 //_______________________________________________________
 QMargins ShadowHelper::shadowMargins(QWidget *widget) const
 {
-    CompositeShadowParams params = lookupShadowParams(_helper->decorationConfig()->shadowSize());
+    CompositeShadowParams params = lookupShadowParams(_helper->decorationConfig()->shadowSize(true));
     if (params.isNone()) {
         return QMargins();
     }

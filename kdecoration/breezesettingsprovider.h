@@ -14,7 +14,7 @@
 
 #include <QObject>
 
-namespace Breeze
+namespace Klassy
 {
 
 class SettingsProvider : public QObject
@@ -40,7 +40,8 @@ private:
     //* constructor
     SettingsProvider();
 
-    void refreshConfig();
+    void migratePre674();
+    void exitMigratePre674();
 
     //* default configuration
     InternalSettingsPtr m_defaultSettings;

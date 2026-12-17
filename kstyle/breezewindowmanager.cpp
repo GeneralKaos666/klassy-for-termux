@@ -56,7 +56,7 @@ inline T makeT(std::initializer_list<typename T::key_type> &&reference)
 }
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 //* provide application-wise event filter
@@ -151,9 +151,9 @@ void WindowManager::initialize()
 //_____________________________________________________________
 void WindowManager::registerWidget(QWidget *widget)
 {
-    if (isBlackListed(widget) || isDragable(widget) || widget->inherits("QQuickWidget")) {
+    if (isBlackListed(widget) || isDraggable(widget) || widget->inherits("QQuickWidget")) {
         /*
-        install filter for dragable widgets.
+        install filter for draggable widgets.
         also install filter for blacklisted widgets
         to be able to catch the relevant events and prevent
         the drag to happen
@@ -172,10 +172,11 @@ void WindowManager::registerQuickItem(QQuickItem *item)
     }
 
     if (auto window = item->window()) {
-        auto contentItem = window->contentItem();
-        contentItem->setAcceptedMouseButtons(Qt::LeftButton);
-        contentItem->removeEventFilter(this);
-        contentItem->installEventFilter(this);
+        if (auto contentItem = window->contentItem()) {
+            contentItem->setAcceptedMouseButtons(Qt::LeftButton);
+            contentItem->removeEventFilter(this);
+            contentItem->installEventFilter(this);
+        }
     }
 }
 #endif
@@ -292,7 +293,7 @@ bool WindowManager::mousePressEvent(QObject *object, QEvent *event)
     }
 
     // If we are in a QQuickWidget we don't want to ever do dragging from a qwidget in the
-    // hyerarchy, but only from an internal item, if any. If any event handler will manage
+    // hierarchy, but only from an internal item, if any. If any event handler will manage
     // the event, we don't want the drag to start
     if (object->inherits("QQuickWidget")) {
         _eventInQQuickWidget = true;
@@ -442,7 +443,7 @@ bool WindowManager::mouseReleaseEvent(QObject *object, QEvent *event)
 }
 
 //_____________________________________________________________
-bool WindowManager::isDragable(QWidget *widget)
+bool WindowManager::isDraggable(QWidget *widget)
 {
     // check widget
     if (!widget) {
@@ -570,7 +571,7 @@ bool WindowManager::canDrag(QWidget *widget)
         return false;
     }
 
-    // assume isDragable widget is already passed
+    // assume isDraggable widget is already passed
     // check some special cases where drag should not be effective
 
     // check mouse grabber

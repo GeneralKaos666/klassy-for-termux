@@ -11,7 +11,7 @@
 #include "ui_shadowstyle.h"
 #include <QDialog>
 
-namespace Breeze
+namespace Klassy
 {
 
 class ShadowStyle : public QDialog
@@ -24,11 +24,15 @@ public:
     explicit ShadowStyle(KSharedConfig::Ptr config, KSharedConfig::Ptr presetsConfig, QObject *parent = nullptr);
     ~ShadowStyle();
 
+    void loadMain(const bool assignUiValuesOnly = false);
     void save(const bool reloadKwinConfig = true);
     void defaults();
 
 public Q_SLOTS:
-    void load();
+    void load()
+    {
+        loadMain();
+    }
 
 private Q_SLOTS:
     void accept() override;

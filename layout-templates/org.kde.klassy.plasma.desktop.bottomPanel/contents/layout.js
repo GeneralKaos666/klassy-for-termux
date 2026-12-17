@@ -1,7 +1,7 @@
 const panel = new Panel;
 var panelScreen = panel.screen;
 panel.location = "bottom";
-panel.height = Math.round(gridUnit * 20 / 9); //gridUnit is 18
+panel.height = Math.round(gridUnit * 2); //gridUnit is 18
 panel.hiding = "normal";
 panel.offset = 0;
 panel.floating = false;
@@ -19,13 +19,19 @@ if (panel.formFactor === "horizontal") {
     }
 }
 
-panel.addWidget("org.kde.plasma.kickoff");
+var kickoff = panel.addWidget("org.kde.plasma.kickoff");
+kickoff.currentConfigGroup = ["General"];
+kickoff.writeConfig('icon', 'plasma-symbolic-reduced-margins');
+kickoff.reloadConfig();
+
 panel.addWidget("org.kde.plasma.pager");
+
 var taskmanager = panel.addWidget("org.kde.plasma.taskmanager");
 taskmanager.currentConfigGroup = ["General"];
 taskmanager.writeConfig('launchers', 'preferred://filemanager,preferred://browser');
 taskmanager.reloadConfig(); //launchers don't get set unless reloadConfig() is called between writes
 taskmanager.writeConfig('separateLaunchers', false);
+taskmanager.writeConfig('highlightWindows', true); //enable "Hide other windows when hovering over previews" (a.k.a. "Aero peek")
 taskmanager.reloadConfig();
 
 /* Next up is determining whether to add the Input Method Panel

@@ -22,6 +22,7 @@
 #include <QIcon>
 #include <QPainterPath>
 #include <QScrollBar>
+#include <QStyleOptionViewItem>
 #include <QToolBar>
 #include <QWidget>
 #include <qpainter.h>
@@ -29,7 +30,7 @@
 class QSlider;
 class QStyleOptionSlider;
 
-namespace Breeze
+namespace Klassy
 {
 
 //* breeze style helper class.
@@ -57,6 +58,12 @@ public:
     QSharedPointer<InternalSettings> decorationConfig() const;
 
     KSharedConfigPtr colorSchemeConfig() const;
+
+    //* palette built from the current Plasma desktop theme colors and used for menus belonging to plasmashell
+    QPalette plasmaThemeMenuPalette(const QPalette &fallbackPalette) const;
+
+    //* (re)reads the Plasma desktop theme colors file and caches the resulting palette in _plasmaPalette
+    void loadPlasmaPalette();
 
     //*@name color utilities
     //@{
@@ -129,6 +136,11 @@ public:
         return _decorationColors.get();
     }
 
+    qreal frameIntensityBias() const
+    {
+        return _contrastBias;
+    }
+
     //* frame outline color, using animations
     QColor frameOutlineColor(const QPalette &,
                              bool mouseOver = false,
@@ -199,7 +211,7 @@ public:
     void renderDebugFrame(QPainter *, const QRectF &) const;
 
     //* focus rect
-    void renderFocusRect(QPainter *, const QRectF &, const QColor &, const QColor &outline = QColor(), Sides = {}) const;
+    void renderFocusRect(QPainter *, const QRectF &, const QBrush &, const QColor &outline = QColor(), Sides = {}) const;
 
     //* focus line
     void renderFocusLine(QPainter *, const QRectF &, const QColor &) const;
@@ -236,9 +248,6 @@ public:
 
     //* tab widget frame
     void renderTabWidgetFrame(QPainter *, const QRectF &, const QColor &color, const QColor &outline, Corners) const;
-
-    //* selection frame
-    void renderSelection(QPainter *, const QRectF &, const QColor &) const;
 
     //* separator
     void renderSeparator(QPainter *, const QRectF &, const QColor &, bool vertical = false) const;
@@ -337,17 +346,26 @@ public:
                                 const QRectF &rect,
                                 DecorationButtonType buttonType,
                                 const bool buttonChecked,
+                                const bool bold,
                                 const QColor &foregroundColor,
                                 const bool cutOutForeground,
                                 const QColor &backgroundColor,
                                 const QColor &outlineColor,
-                                const QPalette &palette) const;
+                                const QPalette &palette,
+                                const bool rightToLeftDirection) const;
 
     //* generic shadow for rounded rectangles
     void renderRoundedRectShadow(QPainter *, const QRectF &, const QColor &, qreal radius) const;
 
     //* generic shadow for ellipses
     void renderEllipseShadow(QPainter *, const QRectF &, const QColor &) const;
+
+    void renderViewItemPosition(QPainter *painter,
+                                const QStyleOptionViewItem::ViewItemPosition &pos,
+                                const Qt::LayoutDirection direction,
+                                const QRectF &rect,
+                                const QBrush &bg,
+                                const QColor &outline) const;
 
     //@}
 
@@ -391,6 +409,8 @@ public:
     {
         return rect.adjusted(shadowSize, shadowSize, -shadowSize, -shadowSize);
     }
+
+    QMargins itemViewItemMargins(const QStyleOptionViewItem *option) const;
 
     QPixmap coloredIcon(const QIcon &icon,
                         const QPalette &palette,
@@ -437,6 +457,14 @@ private:
     QByteArray _generateDecorationColorsOnDecorationColorSettingsUpdateUuid = "";
 
     mutable bool _cachedAutoValid = false;
+
+    qreal _contrastBias;
+
+    //*@name Plasma theme palette, cached by loadPlasmaPalette() and used by plasmaThemeMenuPalette()
+    //@{
+    QPalette _plasmaPalette;
+    bool _isPlasmaPalette = false;
+    //@}
 
     friend class ToolsAreaManager;
 };

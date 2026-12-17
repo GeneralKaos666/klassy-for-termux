@@ -11,7 +11,7 @@
 #include "breezestyleconfigdata.h"
 #include <QtGlobal>
 
-namespace Breeze
+namespace Klassy
 {
 
 //* metrics
@@ -35,15 +35,17 @@ static constexpr int LineEdit_FrameWidth = 6;
 
 // menu items
 static constexpr int Menu_FrameWidth = 0;
-static constexpr int MenuItem_MarginWidth = 5;
+static constexpr int MenuItem_MarginWidth = 4;
 static constexpr int MenuItem_HighlightGap = 4;
 static constexpr int MenuItem_ExtraLeftMargin = 4;
-static constexpr int MenuItem_MarginHeight = 3;
-static constexpr int MenuItem_ItemSpacing = 4;
+static constexpr int MenuItem_MarginHeight = 4;
+static constexpr int MenuItem_ItemSpacing = 2;
 static constexpr int MenuItem_AcceleratorSpace = 16;
+static constexpr int MenuItem_TextLeftMargin = 8;
 
 // combobox
 static constexpr int ComboBox_FrameWidth = 6;
+static constexpr int ComboBox_ItemMarginWidth = 3;
 
 // spinbox
 static constexpr int SpinBox_FrameWidth = LineEdit_FrameWidth;
@@ -76,16 +78,24 @@ static constexpr int MenuBarItem_MarginWidth = 10;
 static constexpr int MenuBarItem_MarginHeight = 6;
 
 // scrollbars
-static int const &ScrollBar_TopBottomMargins = StyleConfigData::scrollBarTopBottomMargins();
+static bool const LibreOfficeScrollBarException =
+    (qAppName() == QStringLiteral("soffice.bin")); // LibreOffice Qt renders scrollbars very badly if they are not limited to certain dimensions
+static int const &ScrollBar_TopBottomMargins = LibreOfficeScrollBarException ? 0 : StyleConfigData::scrollBarTopBottomMargins();
 static int const &ScrollBar_SliderWidthMouseOver = StyleConfigData::scrollBarSliderThicknessMouseOver();
 static int const &ScrollBar_SliderWidthMouseNotOver =
-    int(std::max(1.0, qreal(ScrollBar_SliderWidthMouseOver) * (qreal(StyleConfigData::scrollBarSliderThicknessMouseNotOverPercent()) / 100.0f)));
+    int(std::max(1.0,
+                 qreal(ScrollBar_SliderWidthMouseOver)
+                     * (LibreOfficeScrollBarException ? 1.0 : qreal(StyleConfigData::scrollBarSliderThicknessMouseNotOverPercent()) / 100.0f)));
 static int const &ScrollBar_MinSliderHeight = StyleConfigData::scrollBarMinSliderHeight();
 static int const &ScrollBarSliderPadding = StyleConfigData::scrollBarSliderPadding();
-static int const &ScrollBar_Extend = int(ScrollBar_SliderWidthMouseOver + (ScrollBarSliderPadding * 2) + 1);
-static int ScrollBar_NoButtonHeight = (ScrollBar_Extend - ScrollBar_SliderWidthMouseOver) / 2 + ScrollBar_TopBottomMargins;
-static int const &ScrollBar_SingleButtonHeight = ScrollBar_Extend + ScrollBar_TopBottomMargins;
-static int const &ScrollBar_DoubleButtonHeight = 2 * ScrollBar_Extend + ScrollBar_TopBottomMargins;
+static int const &ScrollBar_Extent = int(ScrollBar_SliderWidthMouseOver + (ScrollBarSliderPadding * 2) + 1);
+static int ScrollBar_NoButtonHeight = (ScrollBar_Extent - ScrollBar_SliderWidthMouseOver) / 2 + ScrollBar_TopBottomMargins;
+static int const &ScrollBar_SingleButtonHeight = ScrollBar_Extent + ScrollBar_TopBottomMargins;
+static int const &ScrollBar_DoubleButtonHeight = 2 * ScrollBar_Extent + ScrollBar_TopBottomMargins;
+static int const &ScrollBarTopOneButtonSpacing = LibreOfficeScrollBarException ? 0 : StyleConfigData::scrollBarTopOneButtonSpacing();
+static int const &ScrollBarBottomOneButtonSpacing = LibreOfficeScrollBarException ? 0 : StyleConfigData::scrollBarBottomOneButtonSpacing();
+static int const &ScrollBarTopTwoButtonSpacing = StyleConfigData::scrollBarTopTwoButtonSpacing();
+static int const &ScrollBarBottomTwoButtonSpacing = StyleConfigData::scrollBarBottomTwoButtonSpacing();
 
 // toolbars
 static constexpr int ToolBar_FrameWidth = 0;
@@ -138,7 +148,15 @@ static constexpr int Header_ArrowSize = ArrowSize;
 
 // tree view
 static constexpr int ItemView_ArrowSize = ArrowSize;
-static constexpr int ItemView_ItemMarginWidth = 3;
+static constexpr int ItemView_ItemMarginLeft = 2;
+static constexpr int ItemView_ItemMarginRight = 2;
+// Normal margin height is 2 to have rows spaced 4
+// First and last items will have a bigger top/bottom margin for consistent borders with the outside frame
+static constexpr int ItemView_FirstItemTopMarginHeight = 2;
+static constexpr int ItemView_ItemMarginTop = 1;
+static constexpr int ItemView_ItemMarginBottom = 1;
+static constexpr int ItemView_ItemPaddingWidth = 2;
+static constexpr int ItemView_ItemPaddingHeight = 2;
 static constexpr int SidePanel_ItemMarginWidth = 4;
 
 // splitter
@@ -147,10 +165,11 @@ static constexpr int Splitter_SplitterWidth = 1;
 // shadow dimensions
 static constexpr int Shadow_Overlap = 2;
 
-// frame intensities (called bias in KColorUtilities::Mix)
-// Keep this value in sync with Kirigami  PlatformTheme::frameContrast()
-// https://invent.kde.org/frameworks/kirigami/-/blob/master/src/platform/platformtheme.cpp?ref_type=heads#L701
-static constexpr qreal Bias_Default = 0.20;
+// Value used to blend background and foreground,
+// used for hover effects and similar.
+static constexpr qreal Blend_Value = 0.3;
+
+static constexpr qreal Focus_LightenColorValue = 110;
 }
 
 }

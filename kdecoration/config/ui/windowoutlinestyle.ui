@@ -7,7 +7,7 @@
     <x>0</x>
     <y>0</y>
     <width>580</width>
-    <height>558</height>
+    <height>608</height>
    </rect>
   </property>
   <property name="windowTitle">
@@ -53,29 +53,52 @@
       </layout>
      </item>
      <item>
-      <widget class="QCheckBox" name="windowOutlineSnapToWholePixel">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
+      <widget class="QGroupBox" name="groupBox">
+       <property name="title">
+        <string/>
        </property>
-       <property name="text">
-        <string>Snap to whole pixel</string>
-       </property>
-      </widget>
-     </item>
-     <item>
-      <widget class="QCheckBox" name="windowOutlineOverlap">
-       <property name="sizePolicy">
-        <sizepolicy hsizetype="MinimumExpanding" vsizetype="Fixed">
-         <horstretch>0</horstretch>
-         <verstretch>0</verstretch>
-        </sizepolicy>
-       </property>
-       <property name="text">
-        <string>Overlap</string>
-       </property>
+       <layout class="QVBoxLayout" name="verticalLayout_4">
+        <item>
+         <widget class="QCheckBox" name="colorizeWindowOutlineWithButton">
+          <property name="text">
+           <string>Colourize with highlighted button's colour</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QFormLayout" name="formLayout">
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_21">
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="text">
+             <string>Thickness when colourized:</string>
+            </property>
+            <property name="buddy">
+             <cstring>windowOutlineThicknessColorized</cstring>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QDoubleSpinBox" name="windowOutlineThicknessColorized">
+            <property name="enabled">
+             <bool>false</bool>
+            </property>
+            <property name="minimum">
+             <double>0.500000000000000</double>
+            </property>
+            <property name="maximum">
+             <double>10.000000000000000</double>
+            </property>
+            <property name="singleStep">
+             <double>0.050000000000000</double>
+            </property>
+           </widget>
+          </item>
+         </layout>
+        </item>
+       </layout>
       </widget>
      </item>
     </layout>
@@ -86,51 +109,6 @@
       <string>Active Window</string>
      </property>
      <layout class="QGridLayout" name="gridLayout">
-      <item row="0" column="3">
-       <spacer name="horizontalSpacer">
-        <property name="orientation">
-         <enum>Qt::Orientation::Horizontal</enum>
-        </property>
-        <property name="sizeHint" stdset="0">
-         <size>
-          <width>40</width>
-          <height>20</height>
-         </size>
-        </property>
-       </spacer>
-      </item>
-      <item row="0" column="0">
-       <widget class="QLabel" name="label">
-        <property name="text">
-         <string>Window Outline Style:</string>
-        </property>
-        <property name="alignment">
-         <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
-        </property>
-        <property name="buddy">
-         <cstring>windowOutlineStyleActive</cstring>
-        </property>
-       </widget>
-      </item>
-      <item row="0" column="2">
-       <widget class="QPushButton" name="lockWindowOutlineStyleActive">
-        <property name="sizePolicy">
-         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
-          <horstretch>0</horstretch>
-          <verstretch>0</verstretch>
-         </sizepolicy>
-        </property>
-        <property name="toolTip">
-         <string>Lock to make Active and Inactive Thin Window Outlines have the same style</string>
-        </property>
-        <property name="text">
-         <string/>
-        </property>
-        <property name="checkable">
-         <bool>true</bool>
-        </property>
-       </widget>
-      </item>
       <item row="0" column="1">
        <widget class="QComboBox" name="windowOutlineStyleActive">
         <item>
@@ -168,6 +146,51 @@
           <string>Contrast blended with custom colour</string>
          </property>
         </item>
+       </widget>
+      </item>
+      <item row="0" column="2">
+       <widget class="QPushButton" name="lockWindowOutlineStyleActive">
+        <property name="sizePolicy">
+         <sizepolicy hsizetype="Fixed" vsizetype="Fixed">
+          <horstretch>0</horstretch>
+          <verstretch>0</verstretch>
+         </sizepolicy>
+        </property>
+        <property name="toolTip">
+         <string>Lock to make Active and Inactive Thin Window Outlines have the same style</string>
+        </property>
+        <property name="text">
+         <string/>
+        </property>
+        <property name="checkable">
+         <bool>true</bool>
+        </property>
+       </widget>
+      </item>
+      <item row="0" column="3">
+       <spacer name="horizontalSpacer">
+        <property name="orientation">
+         <enum>Qt::Orientation::Horizontal</enum>
+        </property>
+        <property name="sizeHint" stdset="0">
+         <size>
+          <width>40</width>
+          <height>20</height>
+         </size>
+        </property>
+       </spacer>
+      </item>
+      <item row="0" column="0">
+       <widget class="QLabel" name="label">
+        <property name="text">
+         <string>Window Outline Style:</string>
+        </property>
+        <property name="alignment">
+         <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
+        </property>
+        <property name="buddy">
+         <cstring>windowOutlineStyleActive</cstring>
+        </property>
        </widget>
       </item>
       <item row="1" column="0" colspan="4">
@@ -358,166 +381,177 @@
          </layout>
         </widget>
         <widget class="QWidget" name="contrastOpacityPageActive">
-         <layout class="QHBoxLayout" name="horizontalLayout_25">
+         <layout class="QVBoxLayout" name="verticalLayout_2">
           <item>
-           <spacer name="horizontalSpacer_7">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <property name="sizeType">
-             <enum>QSizePolicy::Policy::Fixed</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>72</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-          <item>
-           <widget class="QLabel" name="label_7">
+           <widget class="QCheckBox" name="windowOutlineContrastFromColorSchemeActive">
             <property name="text">
-             <string>Opacity:</string>
-            </property>
-            <property name="alignment">
-             <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
-            </property>
-            <property name="buddy">
-             <cstring>windowOutlineContrastOpacityActive</cstring>
+             <string>Set contrast intensity from colour scheme </string>
             </property>
            </widget>
           </item>
           <item>
-           <layout class="QVBoxLayout" name="verticalLayout_23">
+           <layout class="QHBoxLayout" name="horizontalLayout_9">
             <item>
-             <spacer name="verticalSpacer_4">
+             <spacer name="horizontalSpacer_7">
               <property name="orientation">
-               <enum>Qt::Orientation::Vertical</enum>
+               <enum>Qt::Orientation::Horizontal</enum>
               </property>
               <property name="sizeType">
                <enum>QSizePolicy::Policy::Fixed</enum>
               </property>
               <property name="sizeHint" stdset="0">
                <size>
-                <width>20</width>
-                <height>5</height>
+                <width>72</width>
+                <height>20</height>
                </size>
               </property>
              </spacer>
             </item>
             <item>
-             <layout class="QHBoxLayout" name="horizontalLayout_16">
-              <property name="spacing">
-               <number>6</number>
+             <widget class="QLabel" name="label_7">
+              <property name="text">
+               <string>Opacity:</string>
               </property>
-              <property name="sizeConstraint">
-               <enum>QLayout::SizeConstraint::SetDefaultConstraint</enum>
+              <property name="alignment">
+               <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
               </property>
-              <item>
-               <widget class="QLabel" name="_menuOpacityTransparentLabel_27">
-                <property name="text">
-                 <string>Transparent</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="horizontalSpacer_35">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QSpinBox" name="windowOutlineContrastOpacityActive">
-                <property name="suffix">
-                 <string> %</string>
-                </property>
-                <property name="maximum">
-                 <number>100</number>
-                </property>
-                <property name="value">
-                 <number>0</number>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="horizontalSpacer_36">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QLabel" name="_menuOpacityTransparentLabel_28">
-                <property name="text">
-                 <string>Opaque</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </item>
-            <item>
-             <widget class="QSlider" name="windowOutlineContrastOpacityActive_2">
-              <property name="minimum">
-               <number>0</number>
-              </property>
-              <property name="maximum">
-               <number>100</number>
-              </property>
-              <property name="singleStep">
-               <number>1</number>
-              </property>
-              <property name="pageStep">
-               <number>10</number>
-              </property>
-              <property name="value">
-               <number>100</number>
-              </property>
-              <property name="orientation">
-               <enum>Qt::Orientation::Horizontal</enum>
-              </property>
-              <property name="invertedAppearance">
-               <bool>false</bool>
-              </property>
-              <property name="invertedControls">
-               <bool>false</bool>
-              </property>
-              <property name="tickPosition">
-               <enum>QSlider::TickPosition::TicksBelow</enum>
-              </property>
-              <property name="tickInterval">
-               <number>10</number>
+              <property name="buddy">
+               <cstring>windowOutlineContrastOpacityActive</cstring>
               </property>
              </widget>
             </item>
             <item>
-             <spacer name="verticalSpacer_8">
-              <property name="orientation">
-               <enum>Qt::Orientation::Vertical</enum>
-              </property>
-              <property name="sizeType">
-               <enum>QSizePolicy::Policy::Maximum</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>20</width>
-                <height>40</height>
-               </size>
-              </property>
-             </spacer>
+             <layout class="QVBoxLayout" name="verticalLayout_23">
+              <item>
+               <spacer name="verticalSpacer_4">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeType">
+                 <enum>QSizePolicy::Policy::Fixed</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>5</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout_16">
+                <property name="spacing">
+                 <number>6</number>
+                </property>
+                <property name="sizeConstraint">
+                 <enum>QLayout::SizeConstraint::SetDefaultConstraint</enum>
+                </property>
+                <item>
+                 <widget class="QLabel" name="_menuOpacityTransparentLabel_27">
+                  <property name="text">
+                   <string>Transparent</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="horizontalSpacer_35">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QSpinBox" name="windowOutlineContrastOpacityActive">
+                  <property name="suffix">
+                   <string> %</string>
+                  </property>
+                  <property name="maximum">
+                   <number>100</number>
+                  </property>
+                  <property name="value">
+                   <number>0</number>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="horizontalSpacer_36">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QLabel" name="_menuOpacityTransparentLabel_28">
+                  <property name="text">
+                   <string>Opaque</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QSlider" name="windowOutlineContrastOpacityActive_2">
+                <property name="minimum">
+                 <number>0</number>
+                </property>
+                <property name="maximum">
+                 <number>100</number>
+                </property>
+                <property name="singleStep">
+                 <number>1</number>
+                </property>
+                <property name="pageStep">
+                 <number>10</number>
+                </property>
+                <property name="value">
+                 <number>100</number>
+                </property>
+                <property name="orientation">
+                 <enum>Qt::Orientation::Horizontal</enum>
+                </property>
+                <property name="invertedAppearance">
+                 <bool>false</bool>
+                </property>
+                <property name="invertedControls">
+                 <bool>false</bool>
+                </property>
+                <property name="tickPosition">
+                 <enum>QSlider::TickPosition::TicksBelow</enum>
+                </property>
+                <property name="tickInterval">
+                 <number>10</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="verticalSpacer_8">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeType">
+                 <enum>QSizePolicy::Policy::Maximum</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
             </item>
            </layout>
           </item>
@@ -1584,160 +1618,171 @@
          </layout>
         </widget>
         <widget class="QWidget" name="contrastOpacityPageInactive">
-         <layout class="QHBoxLayout" name="horizontalLayout_19">
+         <layout class="QVBoxLayout" name="verticalLayout_3">
           <item>
-           <spacer name="horizontalSpacer_14">
-            <property name="orientation">
-             <enum>Qt::Orientation::Horizontal</enum>
-            </property>
-            <property name="sizeType">
-             <enum>QSizePolicy::Policy::Fixed</enum>
-            </property>
-            <property name="sizeHint" stdset="0">
-             <size>
-              <width>72</width>
-              <height>20</height>
-             </size>
-            </property>
-           </spacer>
-          </item>
-          <item>
-           <widget class="QLabel" name="label_8">
+           <widget class="QCheckBox" name="windowOutlineContrastFromColorSchemeInactive">
             <property name="text">
-             <string>Opacity:</string>
-            </property>
-            <property name="alignment">
-             <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
-            </property>
-            <property name="buddy">
-             <cstring>windowOutlineContrastOpacityInactive</cstring>
+             <string>Set contrast intensity from colour scheme </string>
             </property>
            </widget>
           </item>
           <item>
-           <layout class="QVBoxLayout" name="verticalLayout_24">
+           <layout class="QHBoxLayout" name="horizontalLayout_10">
             <item>
-             <spacer name="verticalSpacer_5">
+             <spacer name="horizontalSpacer_14">
               <property name="orientation">
-               <enum>Qt::Orientation::Vertical</enum>
+               <enum>Qt::Orientation::Horizontal</enum>
               </property>
               <property name="sizeType">
                <enum>QSizePolicy::Policy::Fixed</enum>
               </property>
               <property name="sizeHint" stdset="0">
                <size>
-                <width>20</width>
-                <height>5</height>
+                <width>72</width>
+                <height>20</height>
                </size>
               </property>
              </spacer>
             </item>
             <item>
-             <layout class="QHBoxLayout" name="horizontalLayout_18">
-              <item>
-               <widget class="QLabel" name="_menuOpacityTransparentLabel_31">
-                <property name="text">
-                 <string>Transparent</string>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="horizontalSpacer_39">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QSpinBox" name="windowOutlineContrastOpacityInactive">
-                <property name="suffix">
-                 <string> %</string>
-                </property>
-                <property name="maximum">
-                 <number>100</number>
-                </property>
-                <property name="value">
-                 <number>0</number>
-                </property>
-               </widget>
-              </item>
-              <item>
-               <spacer name="horizontalSpacer_40">
-                <property name="orientation">
-                 <enum>Qt::Orientation::Horizontal</enum>
-                </property>
-                <property name="sizeHint" stdset="0">
-                 <size>
-                  <width>40</width>
-                  <height>20</height>
-                 </size>
-                </property>
-               </spacer>
-              </item>
-              <item>
-               <widget class="QLabel" name="_menuOpacityTransparentLabel_32">
-                <property name="text">
-                 <string>Opaque</string>
-                </property>
-               </widget>
-              </item>
-             </layout>
-            </item>
-            <item>
-             <widget class="QSlider" name="windowOutlineContrastOpacityInactive_2">
-              <property name="minimum">
-               <number>0</number>
+             <widget class="QLabel" name="label_8">
+              <property name="text">
+               <string>Opacity:</string>
               </property>
-              <property name="maximum">
-               <number>100</number>
+              <property name="alignment">
+               <set>Qt::AlignmentFlag::AlignRight|Qt::AlignmentFlag::AlignTrailing|Qt::AlignmentFlag::AlignVCenter</set>
               </property>
-              <property name="singleStep">
-               <number>1</number>
-              </property>
-              <property name="pageStep">
-               <number>10</number>
-              </property>
-              <property name="value">
-               <number>100</number>
-              </property>
-              <property name="orientation">
-               <enum>Qt::Orientation::Horizontal</enum>
-              </property>
-              <property name="invertedAppearance">
-               <bool>false</bool>
-              </property>
-              <property name="invertedControls">
-               <bool>false</bool>
-              </property>
-              <property name="tickPosition">
-               <enum>QSlider::TickPosition::TicksBelow</enum>
-              </property>
-              <property name="tickInterval">
-               <number>10</number>
+              <property name="buddy">
+               <cstring>windowOutlineContrastOpacityInactive</cstring>
               </property>
              </widget>
             </item>
             <item>
-             <spacer name="verticalSpacer_16">
-              <property name="orientation">
-               <enum>Qt::Orientation::Vertical</enum>
-              </property>
-              <property name="sizeType">
-               <enum>QSizePolicy::Policy::Maximum</enum>
-              </property>
-              <property name="sizeHint" stdset="0">
-               <size>
-                <width>20</width>
-                <height>40</height>
-               </size>
-              </property>
-             </spacer>
+             <layout class="QVBoxLayout" name="verticalLayout_24">
+              <item>
+               <spacer name="verticalSpacer_5">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeType">
+                 <enum>QSizePolicy::Policy::Fixed</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>5</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+              <item>
+               <layout class="QHBoxLayout" name="horizontalLayout_18">
+                <item>
+                 <widget class="QLabel" name="_menuOpacityTransparentLabel_31">
+                  <property name="text">
+                   <string>Transparent</string>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="horizontalSpacer_39">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QSpinBox" name="windowOutlineContrastOpacityInactive">
+                  <property name="suffix">
+                   <string> %</string>
+                  </property>
+                  <property name="maximum">
+                   <number>100</number>
+                  </property>
+                  <property name="value">
+                   <number>0</number>
+                  </property>
+                 </widget>
+                </item>
+                <item>
+                 <spacer name="horizontalSpacer_40">
+                  <property name="orientation">
+                   <enum>Qt::Orientation::Horizontal</enum>
+                  </property>
+                  <property name="sizeHint" stdset="0">
+                   <size>
+                    <width>40</width>
+                    <height>20</height>
+                   </size>
+                  </property>
+                 </spacer>
+                </item>
+                <item>
+                 <widget class="QLabel" name="_menuOpacityTransparentLabel_32">
+                  <property name="text">
+                   <string>Opaque</string>
+                  </property>
+                 </widget>
+                </item>
+               </layout>
+              </item>
+              <item>
+               <widget class="QSlider" name="windowOutlineContrastOpacityInactive_2">
+                <property name="minimum">
+                 <number>0</number>
+                </property>
+                <property name="maximum">
+                 <number>100</number>
+                </property>
+                <property name="singleStep">
+                 <number>1</number>
+                </property>
+                <property name="pageStep">
+                 <number>10</number>
+                </property>
+                <property name="value">
+                 <number>100</number>
+                </property>
+                <property name="orientation">
+                 <enum>Qt::Orientation::Horizontal</enum>
+                </property>
+                <property name="invertedAppearance">
+                 <bool>false</bool>
+                </property>
+                <property name="invertedControls">
+                 <bool>false</bool>
+                </property>
+                <property name="tickPosition">
+                 <enum>QSlider::TickPosition::TicksBelow</enum>
+                </property>
+                <property name="tickInterval">
+                 <number>10</number>
+                </property>
+               </widget>
+              </item>
+              <item>
+               <spacer name="verticalSpacer_16">
+                <property name="orientation">
+                 <enum>Qt::Orientation::Vertical</enum>
+                </property>
+                <property name="sizeType">
+                 <enum>QSizePolicy::Policy::Maximum</enum>
+                </property>
+                <property name="sizeHint" stdset="0">
+                 <size>
+                  <width>20</width>
+                  <height>40</height>
+                 </size>
+                </property>
+               </spacer>
+              </item>
+             </layout>
             </item>
            </layout>
           </item>
@@ -2531,12 +2576,13 @@
  </customwidgets>
  <tabstops>
   <tabstop>windowOutlineThickness</tabstop>
-  <tabstop>windowOutlineSnapToWholePixel</tabstop>
-  <tabstop>windowOutlineOverlap</tabstop>
+  <tabstop>colorizeWindowOutlineWithButton</tabstop>
+  <tabstop>windowOutlineThicknessColorized</tabstop>
   <tabstop>windowOutlineStyleActive</tabstop>
   <tabstop>lockWindowOutlineStyleActive</tabstop>
   <tabstop>windowOutlineShadowColorOpacity</tabstop>
   <tabstop>windowOutlineShadowColorOpacity_2</tabstop>
+  <tabstop>windowOutlineContrastFromColorSchemeActive</tabstop>
   <tabstop>windowOutlineContrastOpacityActive</tabstop>
   <tabstop>windowOutlineContrastOpacityActive_2</tabstop>
   <tabstop>windowOutlineAccentColorOpacityActive</tabstop>
@@ -2555,6 +2601,7 @@
   <tabstop>lockWindowOutlineStyleInactive</tabstop>
   <tabstop>windowOutlineShadowColorOpacity_3</tabstop>
   <tabstop>windowOutlineShadowColorOpacity_4</tabstop>
+  <tabstop>windowOutlineContrastFromColorSchemeInactive</tabstop>
   <tabstop>windowOutlineContrastOpacityInactive</tabstop>
   <tabstop>windowOutlineContrastOpacityInactive_2</tabstop>
   <tabstop>windowOutlineAccentColorOpacityInactive</tabstop>
@@ -2581,8 +2628,8 @@
    <slot>accept()</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>26</x>
-     <y>484</y>
+     <x>32</x>
+     <y>577</y>
     </hint>
     <hint type="destinationlabel">
      <x>20</x>
@@ -2597,8 +2644,8 @@
    <slot>reject()</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>26</x>
-     <y>484</y>
+     <x>32</x>
+     <y>577</y>
     </hint>
     <hint type="destinationlabel">
      <x>20</x>
@@ -2614,11 +2661,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
    </hints>
   </connection>
@@ -2630,11 +2677,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
    </hints>
   </connection>
@@ -2646,11 +2693,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
    </hints>
   </connection>
@@ -2662,11 +2709,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
    </hints>
   </connection>
@@ -2678,11 +2725,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
    </hints>
   </connection>
@@ -2694,11 +2741,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
    </hints>
   </connection>
@@ -2710,11 +2757,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
    </hints>
   </connection>
@@ -2726,11 +2773,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
    </hints>
   </connection>
@@ -2742,11 +2789,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
    </hints>
   </connection>
@@ -2758,11 +2805,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>135</y>
+     <y>177</y>
     </hint>
    </hints>
   </connection>
@@ -2774,11 +2821,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>138</y>
+     <y>180</y>
     </hint>
    </hints>
   </connection>
@@ -2790,11 +2837,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>355</y>
+     <y>426</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>352</y>
+     <y>423</y>
     </hint>
    </hints>
   </connection>
@@ -2806,11 +2853,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>137</y>
+     <y>189</y>
     </hint>
     <hint type="destinationlabel">
-     <x>106</x>
-     <y>142</y>
+     <x>105</x>
+     <y>191</y>
     </hint>
    </hints>
   </connection>
@@ -2821,12 +2868,12 @@
    <slot>setValue(int)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>106</x>
-     <y>142</y>
+     <x>105</x>
+     <y>191</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>137</y>
+     <y>189</y>
     </hint>
    </hints>
   </connection>
@@ -2838,11 +2885,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>354</y>
+     <y>435</y>
     </hint>
     <hint type="destinationlabel">
-     <x>106</x>
-     <y>359</y>
+     <x>105</x>
+     <y>437</y>
     </hint>
    </hints>
   </connection>
@@ -2853,12 +2900,12 @@
    <slot>setValue(int)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>106</x>
-     <y>359</y>
+     <x>105</x>
+     <y>437</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>354</y>
+     <y>435</y>
     </hint>
    </hints>
   </connection>
@@ -2870,11 +2917,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>137</y>
+     <y>179</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>142</y>
+     <y>184</y>
     </hint>
    </hints>
   </connection>
@@ -2886,11 +2933,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>142</y>
+     <y>184</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>137</y>
+     <y>179</y>
     </hint>
    </hints>
   </connection>
@@ -2902,11 +2949,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>354</y>
+     <y>425</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>359</y>
+     <y>430</y>
     </hint>
    </hints>
   </connection>
@@ -2918,11 +2965,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>359</y>
+     <y>430</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>354</y>
+     <y>425</y>
     </hint>
    </hints>
   </connection>
@@ -2934,11 +2981,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>137</y>
+     <y>179</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>142</y>
+     <y>184</y>
     </hint>
    </hints>
   </connection>
@@ -2950,11 +2997,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>142</y>
+     <y>184</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>137</y>
+     <y>179</y>
     </hint>
    </hints>
   </connection>
@@ -2966,11 +3013,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>354</y>
+     <y>425</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>359</y>
+     <y>430</y>
     </hint>
    </hints>
   </connection>
@@ -2982,11 +3029,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>359</y>
+     <y>430</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>354</y>
+     <y>425</y>
     </hint>
    </hints>
   </connection>
@@ -2998,11 +3045,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>141</y>
+     <y>183</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>144</y>
+     <y>186</y>
     </hint>
    </hints>
   </connection>
@@ -3014,11 +3061,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>144</y>
+     <y>186</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>141</y>
+     <y>183</y>
     </hint>
    </hints>
   </connection>
@@ -3030,11 +3077,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>358</y>
+     <y>429</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>361</y>
+     <y>432</y>
     </hint>
    </hints>
   </connection>
@@ -3046,11 +3093,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>361</y>
+     <y>432</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>358</y>
+     <y>429</y>
     </hint>
    </hints>
   </connection>
@@ -3062,11 +3109,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>141</y>
+     <y>183</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>144</y>
+     <y>186</y>
     </hint>
    </hints>
   </connection>
@@ -3078,11 +3125,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>144</y>
+     <y>186</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>141</y>
+     <y>183</y>
     </hint>
    </hints>
   </connection>
@@ -3094,11 +3141,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>95</x>
-     <y>358</y>
+     <y>429</y>
     </hint>
     <hint type="destinationlabel">
      <x>106</x>
-     <y>361</y>
+     <y>432</y>
     </hint>
    </hints>
   </connection>
@@ -3110,11 +3157,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>106</x>
-     <y>361</y>
+     <y>432</y>
     </hint>
     <hint type="destinationlabel">
      <x>95</x>
-     <y>358</y>
+     <y>429</y>
     </hint>
    </hints>
   </connection>
@@ -3125,8 +3172,8 @@
    <slot>setCurrentIndex(int)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>396</x>
-     <y>117</y>
+     <x>418</x>
+     <y>158</y>
     </hint>
     <hint type="destinationlabel">
      <x>437</x>
@@ -3141,12 +3188,12 @@
    <slot>setCurrentIndex(int)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>414</x>
-     <y>334</y>
+     <x>418</x>
+     <y>373</y>
     </hint>
     <hint type="destinationlabel">
-     <x>398</x>
-     <y>358</y>
+     <x>412</x>
+     <y>529</y>
     </hint>
    </hints>
   </connection>
@@ -3157,12 +3204,12 @@
    <slot>setChecked(bool)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>451</x>
-     <y>334</y>
+     <x>471</x>
+     <y>374</y>
     </hint>
     <hint type="destinationlabel">
-     <x>451</x>
-     <y>117</y>
+     <x>471</x>
+     <y>159</y>
     </hint>
    </hints>
   </connection>
@@ -3173,12 +3220,12 @@
    <slot>setChecked(bool)</slot>
    <hints>
     <hint type="sourcelabel">
-     <x>451</x>
-     <y>117</y>
+     <x>471</x>
+     <y>159</y>
     </hint>
     <hint type="destinationlabel">
-     <x>451</x>
-     <y>334</y>
+     <x>471</x>
+     <y>374</y>
     </hint>
    </hints>
   </connection>
@@ -3190,11 +3237,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
    </hints>
   </connection>
@@ -3206,11 +3253,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
    </hints>
   </connection>
@@ -3222,11 +3269,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
    </hints>
   </connection>
@@ -3238,11 +3285,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
    </hints>
   </connection>
@@ -3254,11 +3301,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
    </hints>
   </connection>
@@ -3270,11 +3317,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>131</y>
+     <y>173</y>
     </hint>
    </hints>
   </connection>
@@ -3286,11 +3333,11 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
    </hints>
   </connection>
@@ -3302,11 +3349,107 @@
    <hints>
     <hint type="sourcelabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
     </hint>
     <hint type="destinationlabel">
      <x>99</x>
-     <y>348</y>
+     <y>419</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>windowOutlineContrastFromColorSchemeActive</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>windowOutlineContrastOpacityActive_2</receiver>
+   <slot>setDisabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>101</x>
+     <y>177</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>105</x>
+     <y>191</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>windowOutlineContrastFromColorSchemeInactive</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>windowOutlineContrastOpacityInactive</receiver>
+   <slot>setDisabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>107</x>
+     <y>423</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>95</x>
+     <y>435</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>windowOutlineContrastFromColorSchemeInactive</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>windowOutlineContrastOpacityInactive_2</receiver>
+   <slot>setDisabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>107</x>
+     <y>423</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>105</x>
+     <y>437</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>windowOutlineContrastFromColorSchemeActive</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>windowOutlineContrastOpacityActive</receiver>
+   <slot>setDisabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>107</x>
+     <y>177</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>95</x>
+     <y>189</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>colorizeWindowOutlineWithButton</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>label_21</receiver>
+   <slot>setEnabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>300</x>
+     <y>25</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>316</x>
+     <y>57</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>colorizeWindowOutlineWithButton</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>windowOutlineThicknessColorized</receiver>
+   <slot>setEnabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>490</x>
+     <y>26</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>497</x>
+     <y>59</y>
     </hint>
    </hints>
   </connection>

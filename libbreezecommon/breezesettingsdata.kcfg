@@ -8,8 +8,9 @@
   <group name="Global">
     <!-- used to indicate that Klassy settings have been set for the specified look-and-feel global theme -->
     <entry name="LookAndFeelSet" type="String" />
-    <!-- used to indicate if the Klassy settings have been refreshed -->
-    <entry name="RefreshedConfig" type="String" />
+    <entry name="MigratedPre674" type = "Bool">
+        <default>false</default>
+    </entry>
   </group>
 
   <group name="Windeco">
@@ -19,37 +20,31 @@
     <!-- button icon style -->
     <entry name="ButtonIconStyle" type="Enum">
       <choices>
-          <choice name="StyleSystemIconTheme" />
-          <choice name="StyleKite" />
-          <choice name="StyleSuessigKite" />
-          <choice name="StyleOxygen" />
-          <choice name="StyleKlasse" />
-          <choice name="StyleTraditional" />
-          <choice name="StyleMetro" />
-          <choice name="StyleFluent" />
-          <choice name="StyleArk" />
-          <choice name="StyleArkopal" />
-          <choice name="StyleArkopalLeft" />
-          <choice name="StyleKisweet" />
+          <choice name="SystemIconTheme" />
+          <choice name="CairnDynamic" />
+          <choice name="CairnCentered" />
+          <choice name="Cairn" />
+          <choice name="Oxygen" />
+          <choice name="Ark" />
       </choices>
-      <default>StyleKite</default>
+      <default>CairnDynamic</default>
     </entry>
 
     <!-- button size -->
     <entry name="IconSize" type="Enum">
       <choices>
-          <choice name="IconTiny" />
-          <choice name="IconVerySmall" />
-          <choice name="IconSmall" />
-          <choice name="IconSmallMedium" />
-          <choice name="IconMedium" />
-          <choice name="IconLargeMedium" />
-          <choice name="IconLarge" />
-          <choice name="IconVeryLarge" />
-          <choice name="IconGiant" />
-          <choice name="IconHumongous" />
+          <choice name="Tiny" />
+          <choice name="VerySmall" />
+          <choice name="Small" />
+          <choice name="SmallMedium" />
+          <choice name="Medium" />
+          <choice name="LargeMedium" />
+          <choice name="Large" />
+          <choice name="VeryLarge" />
+          <choice name="Giant" />
+          <choice name="Humongous" />
       </choices>
-      <default>IconLargeMedium</default>
+      <default>LargeMedium</default>
     </entry>
 
     <!-- system icon size -->
@@ -77,27 +72,27 @@
     <!-- bold button icons -->
     <entry name="BoldButtonIcons" type="Enum">
       <choices>
-          <choice name="BoldIconsBold" />
-          <choice name="BoldIconsFine" />
-          <choice name="BoldIconsHiDpiOnly" />
-          <choice name="BoldIconsActive" />
-          <choice name="BoldIconsActiveHiDpi" />
+          <choice name="Bold" />
+          <choice name="Fine" />
+          <choice name="BoldHiDpiOnly" />
+          <choice name="BoldActive" />
+          <choice name="BoldActiveHiDpi" />
       </choices>
-      <default>BoldIconsActiveHiDpi</default>
+      <default>BoldActiveHiDpi</default>
     </entry>
 
     <!-- button background shape -->
     <entry name="ButtonShape" type="Enum">
       <choices>
-          <choice name="ShapeFullHeightRectangle" />
-          <choice name="ShapeFullHeightRoundedRectangle" />
-          <choice name="ShapeIntegratedRoundedRectangle" />
-          <choice name="ShapeIntegratedRoundedRectangleGrouped" />
-          <choice name="ShapeSmallCircle" />
-          <choice name="ShapeSmallSquare" />
-          <choice name="ShapeSmallRoundedSquare" />
+          <choice name="FullHeightRectangle" />
+          <choice name="FullHeightRoundedRectangle" />
+          <choice name="IntegratedRoundedRectangle" />
+          <choice name="IntegratedRoundedRectangleGrouped" />
+          <choice name="SmallCircle" />
+          <choice name="SmallSquare" />
+          <choice name="SmallRoundedSquare" />
       </choices>
-      <default>ShapeIntegratedRoundedRectangle</default>
+      <default>IntegratedRoundedRectangle</default>
     </entry>
 
     <!-- ______________________________TITLEBAR______________________________ -->
@@ -112,6 +107,12 @@
 
     <entry name="DrawTitleBarSeparator" type = "Bool">
         <default>true</default>
+    </entry>
+
+    <entry name="TitleBarSeparatorThickness" type = "Double">
+        <default>2.0</default>
+        <min>0.5</min>
+        <max>10</max>
     </entry>
 
     <entry name="BoldTitle" type = "Bool">
@@ -140,10 +141,6 @@
     
     <entry name="DrawBorderOnMaximizedWindows" type = "Bool">
         <default>false</default>
-    </entry>
-
-    <entry name="ColorizeWindowOutlineWithButton" type = "Bool">
-        <default>true</default>
     </entry>
 
     <!-- ______________________________ANIMATIONS______________________________ -->
@@ -202,14 +199,14 @@
 
     <!-- Full-height button width margin left -->
     <entry name="FullHeightButtonWidthMarginLeft" type = "Int">
-       <default>6</default>
+       <default>7</default>
        <min>0</min>
        <max>100</max>
     </entry>
 
     <!-- Full-height button width margin right -->
     <entry name="FullHeightButtonWidthMarginRight" type = "Int">
-       <default>18</default>
+       <default>10</default>
        <min>0</min>
        <max>100</max>
     </entry>
@@ -233,7 +230,7 @@
 
     <!-- right button spacing for full-height buttons-->
     <entry name="FullHeightButtonSpacingRight" type = "Int">
-       <default>4</default>
+       <default>3</default>
        <min>0</min>
        <max>100</max>
     </entry>
@@ -266,12 +263,6 @@
     <entry name="SpacerButtonWidthRelative" type = "Int">
        <default>50</default>
        <min>1</min>
-       <max>400</max>
-    </entry>
-
-    <entry name="ScaleTouchMode" type = "Int">
-       <default>150</default>
-       <min>100</min>
        <max>400</max>
     </entry>
 
@@ -429,7 +420,7 @@
                 <value>Active</value>
             </values>
         </parameter>
-        <default>60</default>
+        <default>85</default>
         <min>0</min>
         <max>100</max>
     </entry>
@@ -447,6 +438,7 @@
                 <value>Shade</value>
                 <value>KeepBelow</value>
                 <value>KeepAbove</value>
+                <value>ExcludeFromCapture</value>
             </values>
         </parameter>
     </entry>
@@ -464,6 +456,7 @@
                 <value>Shade</value>
                 <value>KeepBelow</value>
                 <value>KeepAbove</value>
+                <value>ExcludeFromCapture</value>
             </values>
         </parameter>
     </entry>
@@ -840,6 +833,14 @@
         <default>true</default>
     </entry>
 
+    <entry name="LongPressCloseMinimizeToTray" type = "Bool">
+        <default>false</default>
+    </entry>
+
+    <entry name="LongPressMinimizeAllOthers" type = "Bool">
+        <default>true</default>
+    </entry>
+
     <entry name="UnisonHovering" type = "Bool">
         <default>false</default>
     </entry>
@@ -848,13 +849,13 @@
 
   <group name="TitleBarSpacing">
     <entry name="TitleBarTopMargin" type = "Double">
-       <default>3.6</default>
+       <default>4</default>
        <min>0</min>
        <max>50</max>
     </entry>
 
     <entry name="TitleBarBottomMargin" type = "Double">
-       <default>3.6</default>
+       <default>4</default>
        <min>0</min>
        <max>50</max>
     </entry>
@@ -908,14 +909,14 @@
 
   <group name="TitleBarOpacity">
     <!-- Titlebar opacity for active window -->
-    <entry name="ActiveTitleBarOpacity" type = "Int">
+    <entry name="TitleBarOpacityActive" type = "Int">
        <default>100</default>
        <min>0</min>
        <max>100</max>
     </entry>
 
     <!-- Titlebar opacity for inactive window -->
-    <entry name="InactiveTitleBarOpacity" type = "Int">
+    <entry name="TitleBarOpacityInactive" type = "Int">
        <default>100</default>
        <min>0</min>
        <max>100</max>
@@ -936,11 +937,11 @@
         <default>true</default>
     </entry>
 
-    <entry name="OverrideActiveTitleBarOpacity" type = "Bool">
+    <entry name="OverrideTitleBarOpacityActive" type = "Bool">
         <default>false</default>
     </entry>
 
-    <entry name="OverrideInactiveTitleBarOpacity" type = "Bool">
+    <entry name="OverrideTitleBarOpacityInactive" type = "Bool">
         <default>false</default>
     </entry>
 
@@ -955,12 +956,14 @@
         <max>10</max>
     </entry>
 
-    <entry name="WindowOutlineSnapToWholePixel" type = "Bool">
+    <entry name="ColorizeWindowOutlineWithButton" type = "Bool">
         <default>true</default>
     </entry>
 
-    <entry name="WindowOutlineOverlap" type = "Bool">
-        <default>true</default>
+    <entry name="WindowOutlineThicknessColorized" type = "Double">
+        <default>2.0</default>
+        <min>0.5</min>
+        <max>10</max>
     </entry>
 
     <entry name="WindowOutlineStyle$(WindowOutlineStyleActive)" type = "Enum">
@@ -971,16 +974,16 @@
             </values>
         </parameter>
         <choices>
-            <choice name="WindowOutlineNone" />
-            <choice name="WindowOutlineShadowColor" />
-            <choice name="WindowOutlineContrast" />
-            <choice name="WindowOutlineAccentColor" />
-            <choice name="WindowOutlineAccentWithContrast" />
-            <choice name="WindowOutlineCustomColor" />
-            <choice name="WindowOutlineCustomWithContrast" />
+            <choice name="None" />
+            <choice name="ShadowColor" />
+            <choice name="Contrast" />
+            <choice name="AccentColor" />
+            <choice name="AccentWithContrast" />
+            <choice name="CustomColor" />
+            <choice name="CustomWithContrast" />
         </choices>
-        <default param ="Active">WindowOutlineShadowColor</default>
-        <default param ="Inactive">WindowOutlineShadowColor</default>
+        <default param ="Active">Contrast</default>
+        <default param ="Inactive">Contrast</default>
     </entry>
 
 
@@ -1008,6 +1011,16 @@
        <max>100</max>
     </entry>
 
+    <entry name="WindowOutlineContrastFromColorScheme$(WindowOutlineContrastFromColorSchemeActive)" type = "Bool">
+        <parameter name="WindowOutlineContrastFromColorSchemeActive" type="Enum">
+            <values>
+                <value>Inactive</value>
+                <value>Active</value>
+            </values>
+        </parameter>
+        <default>true</default>
+    </entry>
+
     <entry name="WindowOutlineContrastOpacity$(WindowOutlineContrastOpacityActive)" type = "Int">
        <parameter name="WindowOutlineContrastOpacityActive" type="Enum">
             <values>
@@ -1015,7 +1028,7 @@
                 <value>Active</value>
             </values>
         </parameter>
-       <default>25</default>
+       <default>20</default>
        <min>0</min>
        <max>100</max>
     </entry>
@@ -1075,24 +1088,44 @@
   </group>
 
   <group name="ShadowStyle">
-    <entry name="ShadowStrength" type = "Int">
-    <default>255</default>
+
+    <entry name="ShadowStrength$(ShadowStrengthActive)" type = "Int">
+        <parameter name="ShadowStrengthActive" type="Enum">
+            <values>
+                <value>Inactive</value>
+                <value>Active</value>
+            </values>
+        </parameter>
+    <default param ="Active">255</default>
+    <default param ="Inactive">128</default>
     <min>25</min>
     <max>255</max>
     </entry>
 
-    <entry name="ShadowSize" type = "Enum">
+    <entry name="ShadowSize$(ShadowSizeActive)" type = "Enum">
+        <parameter name="ShadowSizeActive" type="Enum">
+            <values>
+                <value>Inactive</value>
+                <value>Active</value>
+            </values>
+        </parameter>
     <choices>
-        <choice name="ShadowNone"/>
-        <choice name="ShadowSmall"/>
-        <choice name="ShadowMedium"/>
-        <choice name="ShadowLarge"/>
-        <choice name="ShadowVeryLarge"/>
+        <choice name="None"/>
+        <choice name="Small"/>
+        <choice name="Medium"/>
+        <choice name="Large"/>
+        <choice name="VeryLarge"/>
     </choices>
-    <default>ShadowLarge</default>
+    <default>Large</default>
     </entry>
 
-    <entry name="ShadowColor" type = "Color">
+    <entry name="ShadowColor$(ShadowColorActive)" type = "Color">
+        <parameter name="ShadowColorActive" type="Enum">
+            <values>
+                <value>Inactive</value>
+                <value>Active</value>
+            </values>
+        </parameter>
     <default>0, 0, 0</default>
     </entry>
   </group>
@@ -1100,16 +1133,20 @@
 
     <group name="Exceptions">
       <!-- hide title bar (exception) -->
+
+    <entry name="HideTitleBarChecked" type = "Bool">
+        <default>false</default>
+    </entry>
+
     <entry name="HideTitleBar" type = "Enum">
         <choices>
-            <choice name="Never" />
             <choice name="Always" />
             <choice name="Maximized" />
             <choice name="AnyMaximization" />
             <choice name="KeptBehind" />
             <choice name="AnyMaximizationOrKeptBehind" />
         </choices>
-       <default>Never</default>
+       <default>Always</default>
     </entry>
 
     <!-- opaque title bar (exception) -->
@@ -1138,10 +1175,6 @@
     </entry>
 
     <entry name="ExceptionWindowPropertyPattern" type = "String"/>
-
-    <entry name="ExceptionWindowsBehindOnly" type = "Bool">
-        <default>false</default>
-    </entry>
 
     <entry name="Enabled" type = "Bool">
       <default>true</default>

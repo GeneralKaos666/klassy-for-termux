@@ -10,20 +10,14 @@
 
 #include <QPainter>
 
-namespace Breeze
+namespace Klassy
 {
 
-class RenderStyleOxygen18By18 : public RenderDecorationButtonIcon18By18
+class RenderOxygen18By18 : public RenderDecorationButtonIcon18By18
 {
 public:
-    RenderStyleOxygen18By18(QPainter *painter,
-                            const bool fromKstyle,
-                            const bool boldButtonIcons,
-                            const qreal devicePixelRatio,
-                            const QPointF &deviceOffsetTitleBarTopLeftToIconTopLeft,
-                            const bool forceEvenSquares)
-        : RenderDecorationButtonIcon18By18(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetTitleBarTopLeftToIconTopLeft, forceEvenSquares) {
-        };
+    RenderOxygen18By18(QPainter *painter)
+        : RenderDecorationButtonIcon18By18(painter) { };
 
     void renderCloseIcon() override;
     void renderMaximizeIcon() override;

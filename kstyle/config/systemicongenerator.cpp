@@ -5,6 +5,7 @@
  */
 
 #include "systemicongenerator.h"
+#include "plasmatools.h"
 #include "renderdecorationbuttonicon.h"
 #include <KLocalizedString>
 #include <KSharedConfig>
@@ -12,6 +13,7 @@
 #include <QDir>
 #include <QDomDocument>
 #include <QFile>
+#include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QPainter>
@@ -20,7 +22,7 @@
 #include <QSvgGenerator>
 #include <QVariantMap>
 
-namespace Breeze
+namespace Klassy
 {
 
 SystemIconGenerator::SystemIconGenerator(InternalSettingsPtr internalSettings)
@@ -30,16 +32,13 @@ SystemIconGenerator::SystemIconGenerator(InternalSettingsPtr internalSettings)
 
 void SystemIconGenerator::generate()
 {
-    if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::StyleSystemIconTheme) {
+    if (m_internalSettings->buttonIconStyle() == InternalSettings::EnumButtonIconStyle::SystemIconTheme) {
         return;
     }
 
     addSystemScales();
 
-    auto kdeGlobalConfig = KSharedConfig::openConfig();
-    const KConfigGroup cg(kdeGlobalConfig, QStringLiteral("KDE"));
-    QString lookAndFeelPackage = cg.readEntry("LookAndFeelPackage");
-    m_leftPanel = lookAndFeelPackage.contains(QStringLiteral("leftpanel"), Qt::CaseSensitivity::CaseInsensitive);
+    PlasmaTools::taskManagerTypeAndSide(m_taskManagerType, m_taskManagerSide);
 
     QString iconsPath = QStandardPaths::writableLocation(QStandardPaths::GenericDataLocation) % QStringLiteral("/icons");
 
@@ -180,25 +179,27 @@ void SystemIconGenerator::generateIconThemeDir(const QString themeDirPath,
                 QPen pen((QColor(textColorString)));
 
                 bool boldButtons =
-                    (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldIconsBold
-                     || (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldIconsHiDpiOnly && m_scales.at(i) >= 1.2)
-                     || m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldIconsActive
-                     || (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldIconsActiveHiDpi && m_scales.at(i) >= 1.2));
+                    (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::Bold
+                     || (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldHiDpiOnly && m_scales.at(i) >= 1.2)
+                     || m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldActive
+                     || (m_internalSettings->boldButtonIcons() == InternalSettings::EnumBoldButtonIcons::BoldActiveHiDpi && m_scales.at(i) >= 1.2));
 
+                bool shrinkCloseIcon = false;
                 // paint the close background to SVG
                 if (iconType.type == DecorationButtonType::Close && iconType.name != QStringLiteral("window-close-symbolic")) {
+                    shrinkCloseIcon = true;
                     painter->setWindow(0, 0, 16, 16);
                     painter->setPen(Qt::NoPen);
                     painter->setBrush(decorationColors.buttonPalette(iconType.type)->active()->backgroundHover);
 
-                    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeSmallCircle) {
-                        boldButtons ? painter->drawEllipse(QRectF(0, 0, 16, 16)) : painter->drawEllipse(QRectF(1, 1, 14, 14));
+                    if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::SmallCircle) {
+                        painter->drawEllipse(QRectF(1, 1, 14, 14));
                     } else {
                         qreal cornerRadius = 0;
-                        if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeSmallRoundedSquare
-                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeFullHeightRoundedRectangle
-                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle
-                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped) {
+                        if (m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::SmallRoundedSquare
+                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::FullHeightRoundedRectangle
+                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangle
+                            || m_internalSettings->buttonShape() == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped) {
                             if (m_internalSettings->buttonCornerRadius() == InternalSettings::EnumButtonCornerRadius::Custom) {
                                 cornerRadius = m_internalSettings->buttonCustomCornerRadius();
                             } else {
@@ -215,14 +216,20 @@ void SystemIconGenerator::generateIconThemeDir(const QString themeDirPath,
                 }
 
                 // paint the icon to SVG
-                auto [iconRenderer,
-                      localRenderingWidth](RenderDecorationButtonIcon::factory(m_internalSettings, painter.get(), false, boldButtons, m_scales.at(i)));
+                auto [iconRenderer, localRenderingWidth](RenderDecorationButtonIcon::factory(m_internalSettings, painter.get()));
                 painter->setWindow(0, 0, localRenderingWidth, localRenderingWidth);
 
                 pen.setWidthF(PenWidth::Symbol * qMax((qreal)1.0, qreal(localRenderingWidth) / iconSizeScaled.width()));
                 painter->setPen(pen);
+
+                iconRenderer->setBoldButtonIcons(boldButtons);
+                iconRenderer->setSystemScale(m_scales.at(i));
                 iconRenderer->setForceEvenSquares(true);
                 iconRenderer->setStrokeToFilledPath(true);
+                iconRenderer->shrinkCloseIcon(shrinkCloseIcon);
+                iconRenderer->setTaskManagerType(m_taskManagerType);
+                iconRenderer->setTaskManagerSide(m_taskManagerSide);
+                iconRenderer->setLeftButtonGroup(QGuiApplication::layoutDirection() == Qt::LayoutDirection::RightToLeft);
 
                 iconRenderer->renderIcon(iconType.type, iconType.checked);
 
@@ -320,55 +327,50 @@ void SystemIconGenerator::generateIconThemeDir(const QString themeDirPath,
     desktopDir.mkdir("64");
     desktopDir.mkdir("96");
 
-    if (m_leftPanel) {
-        QFile::copy(":/icons/leftpanel/16/desktop.svg", desktopPath + "/16/desktop.svg");
-        QFile::copy(":/icons/leftpanel/16/desktop-symbolic.svg", desktopPath + "/16/desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/16/user-desktop.svg", desktopPath + "/16/user-desktop.svg");
-        QFile::copy(":/icons/leftpanel/16/user-desktop-symbolic.svg", desktopPath + "/16/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/22/desktop.svg", desktopPath + "/22/desktop.svg");
-        QFile::copy(":/icons/leftpanel/22/desktop-symbolic.svg", desktopPath + "/22/desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/22/user-desktop.svg", desktopPath + "/22/user-desktop.svg");
-        QFile::copy(":/icons/leftpanel/22/user-desktop-symbolic.svg", desktopPath + "/22/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/32/desktop.svg", desktopPath + "/32/desktop.svg");
-        QFile::copy(":/icons/leftpanel/32/desktop-symbolic.svg", desktopPath + "/32/desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/32/user-desktop.svg", desktopPath + "/32/user-desktop.svg");
-        QFile::copy(":/icons/leftpanel/32/user-desktop-symbolic.svg", desktopPath + "/32/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/leftpanel/48/desktop.svg", desktopPath + "/48/desktop.svg");
-        QFile::copy(":/icons/leftpanel/48/user-desktop.svg", desktopPath + "/48/user-desktop.svg");
-        QFile::copy(":/icons/leftpanel/64/desktop.svg", desktopPath + "/64/desktop.svg");
-        QFile::copy(":/icons/leftpanel/64/user-desktop.svg", desktopPath + "/64/user-desktop.svg");
-        QFile::copy(":/icons/leftpanel/96/desktop.svg", desktopPath + "/96/desktop.svg");
-        QFile::copy(":/icons/leftpanel/96/user-desktop.svg", desktopPath + "/96/user-desktop.svg");
-    } else {
-        QFile::copy(":/icons/bottompanel/16/desktop.svg", desktopPath + "/16/desktop.svg");
-        QFile::copy(":/icons/bottompanel/16/desktop-symbolic.svg", desktopPath + "/16/desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/16/user-desktop.svg", desktopPath + "/16/user-desktop.svg");
-        QFile::copy(":/icons/bottompanel/16/user-desktop-symbolic.svg", desktopPath + "/16/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/22/desktop.svg", desktopPath + "/22/desktop.svg");
-        QFile::copy(":/icons/bottompanel/22/desktop-symbolic.svg", desktopPath + "/22/desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/22/user-desktop.svg", desktopPath + "/22/user-desktop.svg");
-        QFile::copy(":/icons/bottompanel/22/user-desktop-symbolic.svg", desktopPath + "/22/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/32/desktop.svg", desktopPath + "/32/desktop.svg");
-        QFile::copy(":/icons/bottompanel/32/desktop-symbolic.svg", desktopPath + "/32/desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/32/user-desktop.svg", desktopPath + "/32/user-desktop.svg");
-        QFile::copy(":/icons/bottompanel/32/user-desktop-symbolic.svg", desktopPath + "/32/user-desktop-symbolic.svg");
-        QFile::copy(":/icons/bottompanel/48/desktop.svg", desktopPath + "/48/desktop.svg");
-        QFile::copy(":/icons/bottompanel/48/user-desktop.svg", desktopPath + "/48/user-desktop.svg");
-        QFile::copy(":/icons/bottompanel/64/desktop.svg", desktopPath + "/64/desktop.svg");
-        QFile::copy(":/icons/bottompanel/64/user-desktop.svg", desktopPath + "/64/user-desktop.svg");
-        QFile::copy(":/icons/bottompanel/96/desktop.svg", desktopPath + "/96/desktop.svg");
-        QFile::copy(":/icons/bottompanel/96/user-desktop.svg", desktopPath + "/96/user-desktop.svg");
+    QString basePanelDir;
+    switch (m_taskManagerSide) {
+    case SideBottom:
+    default:
+        basePanelDir = ":/icons/bottompanel";
+        break;
+    case SideLeft:
+        basePanelDir = ":/icons/leftpanel";
+        break;
+    case SideTop:
+        basePanelDir = ":/icons/toppanel";
+        break;
+    case SideRight:
+        basePanelDir = ":/icons/rightpanel";
+        break;
     }
+    QFile::copy(basePanelDir + "/16/desktop.svg", desktopPath + "/16/desktop.svg");
+    QFile::copy(basePanelDir + "/16/desktop-symbolic.svg", desktopPath + "/16/desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/16/user-desktop.svg", desktopPath + "/16/user-desktop.svg");
+    QFile::copy(basePanelDir + "/16/user-desktop-symbolic.svg", desktopPath + "/16/user-desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/22/desktop.svg", desktopPath + "/22/desktop.svg");
+    QFile::copy(basePanelDir + "/22/desktop-symbolic.svg", desktopPath + "/22/desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/22/user-desktop.svg", desktopPath + "/22/user-desktop.svg");
+    QFile::copy(basePanelDir + "/22/user-desktop-symbolic.svg", desktopPath + "/22/user-desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/32/desktop.svg", desktopPath + "/32/desktop.svg");
+    QFile::copy(basePanelDir + "/32/desktop-symbolic.svg", desktopPath + "/32/desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/32/user-desktop.svg", desktopPath + "/32/user-desktop.svg");
+    QFile::copy(basePanelDir + "/32/user-desktop-symbolic.svg", desktopPath + "/32/user-desktop-symbolic.svg");
+    QFile::copy(basePanelDir + "/48/desktop.svg", desktopPath + "/48/desktop.svg");
+    QFile::copy(basePanelDir + "/48/user-desktop.svg", desktopPath + "/48/user-desktop.svg");
+    QFile::copy(basePanelDir + "/64/desktop.svg", desktopPath + "/64/desktop.svg");
+    QFile::copy(basePanelDir + "/64/user-desktop.svg", desktopPath + "/64/user-desktop.svg");
+    QFile::copy(basePanelDir + "/96/desktop.svg", desktopPath + "/96/desktop.svg");
+    QFile::copy(basePanelDir + "/96/user-desktop.svg", desktopPath + "/96/user-desktop.svg");
 
     // write index file entries for desktop icons
-    QString desktopDirNames = "places/16,places/22,places/32,places/48,places/64,places/96";
+    QString desktopDirNames = "apps/22,places/16,places/22,places/32,places/48,places/64,places/96";
     if (!iconThemeGroup.readEntry("Directories", "").isEmpty()) {
         iconThemeGroup.writeEntry("Directories", iconThemeGroup.readEntry("Directories") + "," + desktopDirNames);
     } else {
         iconThemeGroup.writeEntry("Directories", desktopDirNames);
     }
 
-    QString desktopScaledDirNames = "places/16@2x,places/16@3x,places/22@2x,places/22@3x";
+    QString desktopScaledDirNames = "apps/22@2x,apps/22@3x,places/16@2x,places/16@3x,places/22@2x,places/22@3x";
     if (!iconThemeGroup.readEntry("ScaledDirectories", "").isEmpty()) {
         iconThemeGroup.writeEntry("ScaledDirectories", iconThemeGroup.readEntry("ScaledDirectories") + "," + desktopScaledDirNames);
     } else {
@@ -434,41 +436,87 @@ void SystemIconGenerator::generateIconThemeDir(const QString themeDirPath,
     svgDirGroup.writeEntry("MinSize", "96");
     svgDirGroup.writeEntry("MaxSize", "256");
 
+    // add apps icons
+    desktopPath = themeDirPath + "/apps";
+    desktopDir.setPath(desktopPath);
+    desktopDir.mkpath(desktopPath);
+    desktopDir.mkdir("22");
+    QFile::copy(":/icons/plasma-symbolic-reduced-margins.svg", desktopPath + "/22/plasma-symbolic-reduced-margins.svg");
+
+    QDir::setCurrent(desktopPath); // need to use relative paths to share icons
+    scaledSymlinkDir.setFileName("22");
+    ;
+    scaledSymlinkDir.link("22@2x");
+    scaledSymlinkDir.link("22@3x");
+
+    svgDirGroup = themeIndex.group("apps/22");
+    svgDirGroup.writeEntry("Size", "22");
+    svgDirGroup.writeEntry("Context", "Applications");
+    svgDirGroup.writeEntry("Type", "Fixed");
+
+    svgDirGroup = themeIndex.group("apps/22@2x");
+    svgDirGroup.writeEntry("Size", "22");
+    svgDirGroup.writeEntry("Scale", "2");
+    svgDirGroup.writeEntry("Context", "Applications");
+    svgDirGroup.writeEntry("Type", "Fixed");
+
+    svgDirGroup = themeIndex.group("apps/22@3x");
+    svgDirGroup.writeEntry("Size", "22");
+    svgDirGroup.writeEntry("Scale", "3");
+    svgDirGroup.writeEntry("Context", "Applications");
+    svgDirGroup.writeEntry("Type", "Fixed");
+
     themeIndex.sync();
 }
 
 void SystemIconGenerator::addSystemScales()
 {
-    QString outputsPath = QStandardPaths::locate(QStandardPaths::GenericDataLocation, QStringLiteral("kscreen/outputs"), QStandardPaths::LocateDirectory);
-    QDir outputsDir(outputsPath);
-    if (!outputsDir.exists())
+    // kwin/src/outputconfigurationstore.cpp OutputConfigurationStore::load() for reference
+    const QString jsonPath = QStandardPaths::locate(QStandardPaths::ConfigLocation, QStringLiteral("kwinoutputconfig.json"));
+    if (jsonPath.isEmpty()) {
         return;
+    }
 
-    QStringList outputsFiles = outputsDir.entryList(QDir::Files);
+    QFile f(jsonPath);
+    if (!f.open(QIODevice::ReadOnly)) {
+        return;
+    }
+    QJsonParseError error;
+    const auto doc = QJsonDocument::fromJson(f.readAll(), &error);
+    if (error.error != QJsonParseError::NoError) {
+        return;
+    }
+    const auto array = doc.array();
+    std::vector<QJsonObject> objects;
+    std::transform(array.begin(), array.end(), std::back_inserter(objects), [](const auto &json) {
+        return json.toObject();
+    });
+    const auto outputsIt = std::find_if(objects.begin(), objects.end(), [](const auto &obj) {
+        return obj["name"].toString() == "outputs" && obj["data"].isArray();
+    });
+    if (outputsIt == objects.end()) {
+        return;
+    }
+    const auto outputs = (*outputsIt)["data"].toArray();
 
-    for (QString &outputFile : outputsFiles) {
-        QFile file(outputsPath % QStringLiteral("/") % outputFile);
-        if (!file.open(QIODevice::ReadOnly | QIODevice::Text))
-            continue;
+    for (const auto &output : outputs) {
+        const auto data = output.toObject();
 
-        QJsonDocument document = QJsonDocument::fromJson(file.readAll());
-        file.close();
-        QJsonObject jsonObj = document.object();
-        QVariantMap jsonMap = jsonObj.toVariantMap();
-        qreal scale = jsonMap.value(QStringLiteral("scale"), 1.0).toDouble();
-        if (scale < (0.5 - 0.0001) || scale > (3.0 + 0.0001))
-            continue;
+        if (const auto it = data.find("scale"); it != data.end()) {
+            const double scale = it->toDouble(0);
+            if (scale > 0 && scale <= 5) {
+                bool scaleInList = false;
+                for (auto i = m_scales.begin(); i != m_scales.end(); i++) {
+                    if (qAbs(*i - scale) < 0.0001) {
+                        scaleInList = true;
+                        break;
+                    }
+                }
 
-        bool scaleInList = false;
-        for (auto i = m_scales.begin(); i != m_scales.end(); i++) {
-            if (qAbs(*i - scale) < 0.0001) {
-                scaleInList = true;
-                break;
+                if (!scaleInList) {
+                    m_scales.append(scale);
+                }
             }
-        }
-
-        if (!scaleInList) {
-            m_scales.append(scale);
         }
     }
 }

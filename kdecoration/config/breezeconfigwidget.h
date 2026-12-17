@@ -16,7 +16,6 @@
 #include "buttonbehaviour.h"
 #include "buttoncolors.h"
 #include "buttonsizing.h"
-#include "kdecorationglobals.h"
 #include "loadpreset.h"
 #include "shadowstyle.h"
 #include "systemicongeneration.h"
@@ -38,7 +37,7 @@
 void initKlassydecorationConfigQrc();
 void cleanupKlassydecorationConfigQrc();
 
-namespace Breeze
+namespace Klassy
 {
 
 enum struct LockIconState {
@@ -69,6 +68,11 @@ public:
     void save() override;
     void saveMain(QString saveAsPresetName = QString());
 
+    bool isRightToLeft()
+    {
+        return m_isRightToLeft;
+    }
+
     QIcon lockIcon(LockIconState state)
     {
         switch (state) {
@@ -85,6 +89,16 @@ public:
     int currentButtonShape()
     {
         return m_ui.buttonShape->currentIndex();
+    }
+
+    Side taskManagerSide()
+    {
+        return m_taskManagerSide;
+    }
+
+    TaskManagerType taskManagerType()
+    {
+        return m_taskManagerType;
     }
 
     bool matchTitleBarToApplicationColor()
@@ -129,7 +143,7 @@ protected:
 
 private:
     //* ui
-    Ui_BreezeConfigurationUI m_ui;
+    Ui_KlassyConfigurationUI m_ui;
 
     QPushButton *m_presetsButton;
 
@@ -151,6 +165,8 @@ private:
     bool m_processingDefaults = false;
     bool m_loading = false;
 
+    bool m_isRightToLeft = false;
+
     //* dialogs behind button
     SystemIconGeneration *m_systemIconGenerationDialog;
     ButtonSizing *m_buttonSizingDialog;
@@ -167,6 +183,9 @@ private:
     QIcon m_unlockedIcon;
     QIcon m_lockedIcon;
     QIcon m_lockIcon; // bistate with both unlocked and locked
+
+    TaskManagerType m_taskManagerType = TaskManagerType::IconsAndTextTaskManager;
+    Side m_taskManagerSide = SideBottom;
 
     bool isDefaults();
     QString presetGroupName(QString str);

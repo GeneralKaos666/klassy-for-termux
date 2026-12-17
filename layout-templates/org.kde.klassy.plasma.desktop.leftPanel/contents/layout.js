@@ -10,6 +10,7 @@ panel.addWidget("org.kde.plasma.pager");
 var taskmanager = panel.addWidget("org.kde.plasma.icontasks");
 taskmanager.currentConfigGroup = ["General"];
 taskmanager.writeConfig('launchers', 'preferred://filemanager,preferred://browser');
+taskmanager.writeConfig('highlightWindows', true); //enable "Hide other windows when hovering over previews" (a.k.a. "Aero peek")
 taskmanager.reloadConfig();
 
 /* Next up is determining whether to add the Input Method Panel
@@ -62,7 +63,3 @@ digitalclock.currentConfigGroup = ["Appearance"];
 digitalclock.writeConfig("customDateFormat", "ddd-d");
 digitalclock.writeConfig("dateFormat", "custom");
 panel.addWidget("org.kde.plasma.showdesktop");
-
-const kwinConfig = ConfigFile('kwinrc');
-kwinConfig.group = 'Effect-windowview';
-kwinConfig.writeEntry('BorderActivateAll', '5'); //present windows all desktops bottom-left

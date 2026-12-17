@@ -1,10 +1,4 @@
 ################# breezestyle target #################
-if(TARGET Qt${QT_MAJOR_VERSION}::DBus)
-    set(HAVE_QTDBUS ON)
-else()
-    set(HAVE_QTDBUS OFF)
-endif()
-
 set(breezecommon_LIB_SRCS
     breeze.cpp
     breezeboxshadowrenderer.cpp
@@ -13,22 +7,14 @@ set(breezecommon_LIB_SRCS
     decorationcolors.cpp
     decorationexceptionlist.cpp
     geometrytools.cpp
+    plasmatools.cpp
     presetsmodel.cpp
     renderdecorationbuttonicon.cpp
     renderdecorationbuttonicon18by18.cpp
     styleark.cpp
-    stylekisweet.cpp
-    stylearkopal.cpp
-    stylearkopalleft.cpp
-    styleklasse.cpp
-    stylekite.cpp
+    stylecairndynamic.cpp
     styleoxygen.cpp
-    stylesuessigkite.cpp
-    styletraditional.cpp
-    stylemetro.cpp
-    stylefluent.cpp
     systemicontheme.cpp
-    setqdebug_logging.h
 )
 
 if(HAVE_QTDBUS)
@@ -43,8 +29,8 @@ kconfig_add_kcfg_files(breezecommon_LIB_SRCS breezesettings.kcfgc)
 add_library(klassycommon${QT_MAJOR_VERSION} ${breezecommon_LIB_SRCS})
 
 generate_export_header(klassycommon${QT_MAJOR_VERSION}
-    BASE_NAME breezecommon
-    EXPORT_FILE_NAME breezecommon_export.h)
+    BASE_NAME klassycommon
+    EXPORT_FILE_NAME klassycommon_export.h)
 
 target_link_libraries(klassycommon${QT_MAJOR_VERSION}
     PUBLIC
@@ -77,3 +63,6 @@ set_target_properties(klassycommon${QT_MAJOR_VERSION} PROPERTIES
     OUTPUT_NAME klassycommon${QT_MAJOR_VERSION})
 
 install(TARGETS klassycommon${QT_MAJOR_VERSION} ${KDE_INSTALL_TARGETS_DEFAULT_ARGS} LIBRARY NAMELINK_SKIP)
+if(QT_MAJOR_VERSION STREQUAL "6")
+    install(FILES breezesettingsdata.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR} RENAME klassy-decoration.kcfg)
+endif()

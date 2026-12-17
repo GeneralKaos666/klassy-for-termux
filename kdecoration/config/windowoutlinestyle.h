@@ -11,7 +11,7 @@
 #include "ui_windowoutlinestyle.h"
 #include <QDialog>
 
-namespace Breeze
+namespace Klassy
 {
 
 class WindowOutlineStyle : public QDialog
@@ -47,6 +47,8 @@ private Q_SLOTS:
     void windowOutlineStyleInactiveChanged();
     void windowOutlineCustomColorActiveChanged();
     void windowOutlineCustomColorInactiveChanged();
+    void contrastFromColorSchemeActiveUpdated();
+    void contrastFromColorSchemeInactiveUpdated();
     void updateLockIcons();
 
 Q_SIGNALS:

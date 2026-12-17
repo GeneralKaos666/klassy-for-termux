@@ -23,7 +23,7 @@
 #include <QQuickItem>
 #endif
 
-namespace Breeze
+namespace Klassy
 {
 class AppEventFilter;
 
@@ -122,13 +122,13 @@ protected:
 
     //@}
 
-    //* returns true if widget is dragable
-    bool isDragable(QWidget *);
+    //* returns true if widget is draggable
+    bool isDraggable(QWidget *);
 
-    //* returns true if widget is dragable
+    //* returns true if widget is draggable
     bool isBlackListed(QWidget *);
 
-    //* returns true if widget is dragable
+    //* returns true if widget is draggable
     bool isWhiteListed(QWidget *) const;
 
     //* returns true if drag can be started from current widget

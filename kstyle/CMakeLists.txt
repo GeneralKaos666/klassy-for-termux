@@ -8,12 +8,6 @@ include_directories(${CMAKE_SOURCE_DIR}/libbreezecommon)
 include_directories(${CMAKE_BINARY_DIR}/libbreezecommon${QT_MAJOR_VERSION})
 
 ################# configuration #################
-if(TARGET Qt${QT_MAJOR_VERSION}::DBus)
-    set(HAVE_QTDBUS ON)
-else()
-    set(HAVE_QTDBUS OFF)
-endif()
-
 configure_file(config-breeze.h.cmake ${CMAKE_CURRENT_BINARY_DIR}/config-breeze.h )
 
 ########### next target ###############
@@ -108,14 +102,8 @@ target_link_libraries(klassy${QT_MAJOR_VERSION}
 
 if(QT_MAJOR_VERSION STREQUAL "5")
     target_link_libraries(klassy5 KF5::ConfigWidgets)
-    if (BREEZE_HAVE_QTQUICK)
-        target_link_libraries(klassy5 KF5::Kirigami2)
-    endif()
 else()
     target_link_libraries(klassy6 KF6::ColorScheme)
-    if (BREEZE_HAVE_QTQUICK)
-        target_link_libraries(klassy6 KF6::KirigamiPlatform)
-    endif()
 endif()
 
 
@@ -135,12 +123,11 @@ endif()
 ########### install files ###############
 install(TARGETS klassy${QT_MAJOR_VERSION} DESTINATION ${KDE_INSTALL_QTPLUGINDIR}/styles/)
 install(FILES klassy.themerc  DESTINATION  ${KDE_INSTALL_DATADIR}/kstyle/themes)
-
+if(QT_MAJOR_VERSION STREQUAL "6")
+    install(FILES breeze.kcfg DESTINATION ${KDE_INSTALL_KCFGDIR}  RENAME klassy.kcfg)
+endif()
 ########### subdirectories ###############
 
-if(QT_MAJOR_VERSION EQUAL "6")
-    find_package(KF6KCMUtils CONFIG QUIET)
-    if(KF6KCMUtils_FOUND)
-        add_subdirectory(config)
-    endif()
+if (QT_MAJOR_VERSION EQUAL "6" AND TARGET "KF6::KCMUtils")
+    add_subdirectory(config)
 endif()

@@ -17,7 +17,7 @@
 
 #include <cmath>
 
-namespace Breeze
+namespace Klassy
 {
 
 //* temporary widget used to perform smooth transition between one widget state and another
@@ -155,7 +155,7 @@ public:
 
     //@}
 
-    //* grap pixmap
+    //* grab pixmap
     QPixmap grab(QWidget * = nullptr, QRect = QRect());
 
     //* true if animated

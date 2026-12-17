@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <ui version="4.0">
- <class>BreezeConfigurationUI</class>
- <widget class="QWidget" name="BreezeConfigurationUI">
+ <class>KlassyConfigurationUI</class>
+ <widget class="QWidget" name="KlassyConfigurationUI">
   <property name="geometry">
    <rect>
     <x>0</x>
@@ -561,16 +561,17 @@
              </item>
              <item>
               <property name="text">
-               <string>  Kite</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>:/klassy_config_icons/Kite.png</normaloff>:/klassy_config_icons/Kite.png</iconset>
+               <string>  Cairn (dynamic minimize)</string>
               </property>
              </item>
              <item>
               <property name="text">
-               <string>  SuessigKite</string>
+               <string>  Cairn (centred minimize)</string>
+              </property>
+             </item>
+             <item>
+              <property name="text">
+               <string>  Cairn</string>
               </property>
              </item>
              <item>
@@ -584,54 +585,7 @@
              </item>
              <item>
               <property name="text">
-               <string>  Klasse</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>:/klassy_config_icons/Klassy.png</normaloff>:/klassy_config_icons/Klassy.png</iconset>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Traditional</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>:/klassy_config_icons/Redmond.png</normaloff>:/klassy_config_icons/Redmond.png</iconset>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Metro</string>
-              </property>
-              <property name="icon">
-               <iconset>
-                <normaloff>:/klassy_config_icons/Redmond10.png</normaloff>:/klassy_config_icons/Redmond10.png</iconset>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Fluent</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
                <string>  Ark</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Arkopal</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Arkopal (Left Panel)</string>
-              </property>
-             </item>
-             <item>
-              <property name="text">
-               <string>  Kisweet</string>
               </property>
              </item>
             </widget>
@@ -1072,11 +1026,74 @@
           </widget>
          </item>
          <item>
-          <widget class="QCheckBox" name="drawTitleBarSeparator">
-           <property name="text">
-            <string>Draw separator under titlebar</string>
-           </property>
-          </widget>
+          <layout class="QHBoxLayout" name="horizontalLayout_3">
+           <item>
+            <widget class="QCheckBox" name="drawTitleBarSeparator">
+             <property name="text">
+              <string>Draw separator under titlebar</string>
+             </property>
+            </widget>
+           </item>
+           <item>
+            <spacer name="horizontalSpacer_7">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeType">
+              <enum>QSizePolicy::Policy::Fixed</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+           <item>
+            <layout class="QFormLayout" name="formLayout_2">
+             <item row="0" column="0">
+              <widget class="QLabel" name="label_2">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+               <property name="text">
+                <string>Separator thickness:</string>
+               </property>
+               <property name="buddy">
+                <cstring>titleBarSeparatorThickness</cstring>
+               </property>
+              </widget>
+             </item>
+             <item row="0" column="1">
+              <widget class="QDoubleSpinBox" name="titleBarSeparatorThickness">
+               <property name="enabled">
+                <bool>false</bool>
+               </property>
+               <property name="minimum">
+                <double>0.500000000000000</double>
+               </property>
+               <property name="maximum">
+                <double>10.000000000000000</double>
+               </property>
+              </widget>
+             </item>
+            </layout>
+           </item>
+           <item>
+            <spacer name="horizontalSpacer_6">
+             <property name="orientation">
+              <enum>Qt::Orientation::Horizontal</enum>
+             </property>
+             <property name="sizeHint" stdset="0">
+              <size>
+               <width>40</width>
+               <height>20</height>
+              </size>
+             </property>
+            </spacer>
+           </item>
+          </layout>
          </item>
          <item>
           <widget class="QCheckBox" name="boldTitle">
@@ -1429,13 +1446,6 @@
               </property>
              </widget>
             </item>
-            <item>
-             <widget class="QCheckBox" name="colorizeWindowOutlineWithButton">
-              <property name="text">
-               <string>Colourize with highlighted button's colour</string>
-              </property>
-             </widget>
-            </item>
            </layout>
           </widget>
          </item>
@@ -1603,7 +1613,7 @@
           </spacer>
          </item>
          <item>
-          <widget class="QLabel" name="defaultExceptionsLabel">
+          <widget class="QLabel" name="bundledExceptionsLabel">
            <property name="minimumSize">
             <size>
              <width>0</width>
@@ -1611,12 +1621,12 @@
             </size>
            </property>
            <property name="text">
-            <string>Default overrides (can be enabled/disabled only):</string>
+            <string>Bundled overrides (can be enabled/disabled only):</string>
            </property>
           </widget>
          </item>
          <item>
-          <widget class="Breeze::ExceptionListWidget" name="defaultExceptions" native="true">
+          <widget class="Klassy::ExceptionListWidget" name="bundledExceptions" native="true">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Preferred" vsizetype="Preferred">
              <horstretch>0</horstretch>
@@ -1644,7 +1654,7 @@
           </widget>
          </item>
          <item>
-          <spacer name="defaultExceptionsSpacer">
+          <spacer name="bundledExceptionsSpacer">
            <property name="orientation">
             <enum>Qt::Orientation::Vertical</enum>
            </property>
@@ -1673,7 +1683,7 @@
           </widget>
          </item>
          <item>
-          <widget class="Breeze::ExceptionListWidget" name="exceptions" native="true">
+          <widget class="Klassy::ExceptionListWidget" name="exceptions" native="true">
            <property name="sizePolicy">
             <sizepolicy hsizetype="Preferred" vsizetype="Expanding">
              <horstretch>0</horstretch>
@@ -1691,6 +1701,13 @@
              <width>0</width>
              <height>0</height>
             </size>
+           </property>
+          </widget>
+         </item>
+         <item>
+          <widget class="QLabel" name="label_3">
+           <property name="text">
+            <string>Rules are evaluated from top to bottom; the first matching rule will be applied.</string>
            </property>
           </widget>
          </item>
@@ -1714,14 +1731,13 @@
  </widget>
  <customwidgets>
   <customwidget>
-   <class>Breeze::ExceptionListWidget</class>
+   <class>Klassy::ExceptionListWidget</class>
    <extends>QWidget</extends>
    <header>config/breezeexceptionlistwidget.h</header>
    <container>1</container>
   </customwidget>
  </customwidgets>
  <tabstops>
-  <tabstop>tabWidget</tabstop>
   <tabstop>buttonIconStyle</tabstop>
   <tabstop>iconSize</tabstop>
   <tabstop>systemIconSize</tabstop>
@@ -1737,6 +1753,7 @@
   <tabstop>matchTitleBarToApplicationColor</tabstop>
   <tabstop>drawBackgroundGradient</tabstop>
   <tabstop>drawTitleBarSeparator</tabstop>
+  <tabstop>titleBarSeparatorThickness</tabstop>
   <tabstop>boldTitle</tabstop>
   <tabstop>underlineTitle</tabstop>
   <tabstop>cornerRadius</tabstop>
@@ -1744,11 +1761,11 @@
   <tabstop>useTitleBarColorForAllBorders</tabstop>
   <tabstop>drawBorderOnMaximizedWindows</tabstop>
   <tabstop>windowOutlineStyleButton</tabstop>
-  <tabstop>colorizeWindowOutlineWithButton</tabstop>
   <tabstop>shadowStyleButton</tabstop>
   <tabstop>animationsEnabled</tabstop>
   <tabstop>animationsSpeedRelativeSystem</tabstop>
   <tabstop>klassy_logo</tabstop>
+  <tabstop>tabWidget</tabstop>
  </tabstops>
  <resources>
   <include location="klassydecoration_config.qrc"/>
@@ -1767,6 +1784,38 @@
     <hint type="destinationlabel">
      <x>102</x>
      <y>287</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>drawTitleBarSeparator</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>label_2</receiver>
+   <slot>setEnabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>209</x>
+     <y>294</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>417</x>
+     <y>297</y>
+    </hint>
+   </hints>
+  </connection>
+  <connection>
+   <sender>drawTitleBarSeparator</sender>
+   <signal>toggled(bool)</signal>
+   <receiver>titleBarSeparatorThickness</receiver>
+   <slot>setEnabled(bool)</slot>
+   <hints>
+    <hint type="sourcelabel">
+     <x>325</x>
+     <y>286</y>
+    </hint>
+    <hint type="destinationlabel">
+     <x>526</x>
+     <y>292</y>
     </hint>
    </hints>
   </connection>

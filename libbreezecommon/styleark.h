@@ -9,10 +9,10 @@
 #include "renderdecorationbuttonicon18by18.h"
 #include <QPainter>
 
-namespace Breeze
+namespace Klassy
 {
 
-class RenderStyleArk18By18 : public RenderDecorationButtonIcon18By18
+class RenderArk18By18 : public RenderDecorationButtonIcon18By18
 {
 public:
     /**
@@ -22,14 +22,8 @@ public:
      * @param fromKstyle Indicates that button is not to be drawn in the title bar, but somewhere else in the UI -- ususally means will be smaller
      * @param boldButtonIcons When in titlebar this will draw bolder button icons if true
      */
-    RenderStyleArk18By18(QPainter *painter,
-                         const bool fromKstyle,
-                         const bool boldButtonIcons,
-                         const qreal devicePixelRatio,
-                         const QPointF &deviceOffsetTitleBarTopLeftToIconTopLeft,
-                         const bool forceEvenSquares)
-        : RenderDecorationButtonIcon18By18(painter, fromKstyle, boldButtonIcons, devicePixelRatio, deviceOffsetTitleBarTopLeftToIconTopLeft, forceEvenSquares) {
-        };
+    RenderArk18By18(QPainter *painter)
+        : RenderDecorationButtonIcon18By18(painter) { };
 
     void renderMinimizeIcon() override;
     void renderMaximizeIcon() override;

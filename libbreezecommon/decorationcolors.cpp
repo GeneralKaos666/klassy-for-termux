@@ -8,7 +8,7 @@
 #include <KColorUtils>
 #include <KStatefulBrush>
 
-namespace Breeze
+namespace Klassy
 {
 
 QPalette DecorationColors::s_cachedKdeGlobalPalette;
@@ -132,11 +132,13 @@ void DecorationColors::generateDecorationPaletteGroup(const QPalette &palette,
     }
 
     bool setTitleBarBaseOpacity = false;
-    if (!decorationSettings->opaqueTitleBar()) {
+    if (decorationSettings->opaqueTitleBar()) {
+        (*decorationPaletteGroup)->titleBarBase.setAlpha(255);
+    } else {
         if ((*decorationPaletteGroup)->titleBarBase.alpha() == 255) {
             setTitleBarBaseOpacity = true;
         } else {
-            bool override = active ? decorationSettings->overrideActiveTitleBarOpacity() : decorationSettings->overrideInactiveTitleBarOpacity();
+            bool override = active ? decorationSettings->overrideTitleBarOpacityActive() : decorationSettings->overrideTitleBarOpacityInactive();
             if (override) {
                 setTitleBarBaseOpacity = true;
             }
@@ -144,7 +146,7 @@ void DecorationColors::generateDecorationPaletteGroup(const QPalette &palette,
     }
     if (setTitleBarBaseOpacity) {
         (*decorationPaletteGroup)
-            ->titleBarBase.setAlphaF(qreal(active ? decorationSettings->activeTitleBarOpacity() : decorationSettings->inactiveTitleBarOpacity()) / 100);
+            ->titleBarBase.setAlphaF(qreal(active ? decorationSettings->titleBarOpacityActive() : decorationSettings->titleBarOpacityInactive()) / 100);
     }
 
     KStatefulBrush buttonFocusStatefulBrush;
@@ -189,36 +191,42 @@ void DecorationColors::generateDecorationPaletteGroup(const QPalette &palette,
     (*decorationPaletteGroup)->highlightLessSaturated = ColorTools::getLessSaturatedColorForWindowHighlight((*decorationPaletteGroup)->highlight, true);
 
     // set shadow
-    (*decorationPaletteGroup)->shadow = decorationSettings->shadowColor();
-    qreal shadowStrengthScale = active ? 1.0 : 0.5;
-    (*decorationPaletteGroup)->shadow.setAlphaF(decorationSettings->shadowStrength() / 255.0 * shadowStrengthScale);
+    (*decorationPaletteGroup)->shadow = decorationSettings->shadowColor(active);
+    (*decorationPaletteGroup)->shadow.setAlphaF(decorationSettings->shadowStrength(active) / 255.0);
 
     // set windowOutline
     switch (decorationSettings->windowOutlineStyle(active)) {
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineNone:
+    case InternalSettings::EnumWindowOutlineStyle::None:
         (*decorationPaletteGroup)->windowOutline = QColor();
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineContrast:
-        (*decorationPaletteGroup)->windowOutline =
-            ColorTools::alphaMix((*decorationPaletteGroup)->titleBarText, decorationSettings->windowOutlineContrastOpacity(active) / 100.0f);
+    case InternalSettings::EnumWindowOutlineStyle::Contrast: {
+        qreal alphaFactor;
+#if (defined KCOLORSCHEME_VERSION) && (KCOLORSCHEME_VERSION >= QT_VERSION_CHECK(6, 20, 0))
+        alphaFactor = decorationSettings->windowOutlineContrastFromColorScheme(active) ? KColorScheme::frameContrast()
+                                                                                       : (decorationSettings->windowOutlineContrastOpacity(active) / 100.0f);
+#else
+        alphaFactor = decorationSettings->windowOutlineContrastOpacity(active) / 100.0f;
+#endif
+        (*decorationPaletteGroup)->windowOutline = ColorTools::alphaMix((*decorationPaletteGroup)->titleBarText, alphaFactor);
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineAccentColor:
+    }
+    case InternalSettings::EnumWindowOutlineStyle::AccentColor:
         (*decorationPaletteGroup)->windowOutline = accentedWindowOutlineColor((*decorationPaletteGroup).get(), decorationSettings, active);
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineAccentWithContrast:
+    case InternalSettings::EnumWindowOutlineStyle::AccentWithContrast:
         (*decorationPaletteGroup)->windowOutline = fontMixedAccentWindowOutlineColor((*decorationPaletteGroup).get(), decorationSettings, active);
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineCustomColor:
+    case InternalSettings::EnumWindowOutlineStyle::CustomColor:
         (*decorationPaletteGroup)->windowOutline =
             accentedWindowOutlineColor((*decorationPaletteGroup).get(), decorationSettings, active, decorationSettings->windowOutlineCustomColor(active));
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineCustomWithContrast:
+    case InternalSettings::EnumWindowOutlineStyle::CustomWithContrast:
         (*decorationPaletteGroup)->windowOutline = fontMixedAccentWindowOutlineColor((*decorationPaletteGroup).get(),
                                                                                      decorationSettings,
                                                                                      active,
                                                                                      decorationSettings->windowOutlineCustomColor(active));
         break;
-    case InternalSettings::EnumWindowOutlineStyle::WindowOutlineShadowColor:
+    case InternalSettings::EnumWindowOutlineStyle::ShadowColor:
         (*decorationPaletteGroup)->windowOutline =
             ColorTools::alphaMix((*decorationPaletteGroup)->shadow, decorationSettings->windowOutlineShadowColorOpacity() / 100.0f);
         break;

@@ -11,8 +11,8 @@
 #define KLASSY_STYLE_DEBUG_MODE 0
 #define KLASSY_QDEBUG_OUTPUT_PATH_RELATIVE_HOME "/Desktop/klassy_debug.txt"
 
-#include "breezecommon_export.h"
 #include "breezesettings.h"
+#include "klassycommon_export.h"
 
 #include <QFlags>
 #include <QList>
@@ -21,15 +21,15 @@
 #include <QSharedPointer>
 #include <QWeakPointer>
 
-namespace Breeze
+namespace Klassy
 {
 
 // COMMON-------------------------------------------------------------------
 
-QString BREEZECOMMON_EXPORT klassyLongVersion();
+QString KLASSYCOMMON_EXPORT klassyLongVersion();
 
 //* standard pen widths
-struct BREEZECOMMON_EXPORT PenWidth {
+struct KLASSYCOMMON_EXPORT PenWidth {
     /* Using 1 instead of slightly more than 1 causes symbols drawn with
      * pen strokes to look skewed. The exact amount added does not matter
      * as long as it isn't too visible. Even with QPen::setCosmetic(true),
@@ -108,9 +108,53 @@ enum class DecorationButtonType {
      * The Spacer button provides some space between buttons.
      */
     Spacer,
-
-    COUNT
+    /**
+     * The ExcludeFromCapture button toggles the DecoratedWindow's visibility
+     * for screen capture and displays the current exclusion state.
+     *
+     * By default this button is only visible when the window is excluded from capture,
+     * but it can be made always visible via settings.
+     **/
+    ExcludeFromCapture,
 };
+
+inline DecorationButtonType buttonTypeFromKcfgColorIndex(int index)
+{
+    static const QList<DecorationButtonType> kcfgIndexToButtonType{
+        DecorationButtonType::Menu,
+        DecorationButtonType::ApplicationMenu,
+        DecorationButtonType::OnAllDesktops,
+        DecorationButtonType::Minimize,
+        DecorationButtonType::Maximize,
+        DecorationButtonType::Close,
+        DecorationButtonType::ContextHelp,
+        DecorationButtonType::Shade,
+        DecorationButtonType::KeepBelow,
+        DecorationButtonType::KeepAbove,
+        DecorationButtonType::ExcludeFromCapture,
+    };
+    if (index < 0 || index >= kcfgIndexToButtonType.length())
+        return DecorationButtonType::Custom;
+    return kcfgIndexToButtonType[index];
+}
+
+inline int buttonTypeToKcfgColorIndex(DecorationButtonType type)
+{
+    static const QMap<DecorationButtonType, int> buttonTypeToKcfgIndex{
+        {DecorationButtonType::Menu, 0},
+        {DecorationButtonType::ApplicationMenu, 1},
+        {DecorationButtonType::OnAllDesktops, 2},
+        {DecorationButtonType::Minimize, 3},
+        {DecorationButtonType::Maximize, 4},
+        {DecorationButtonType::Close, 5},
+        {DecorationButtonType::ContextHelp, 6},
+        {DecorationButtonType::Shade, 7},
+        {DecorationButtonType::KeepBelow, 8},
+        {DecorationButtonType::KeepAbove, 9},
+        {DecorationButtonType::ExcludeFromCapture, 10},
+    };
+    return buttonTypeToKcfgIndex[type];
+}
 
 // list of keys used for window decoration exceptions
 static QStringList windecoExceptionKeys = {
@@ -119,12 +163,45 @@ static QStringList windecoExceptionKeys = {
     "ExceptionWindowPropertyPattern",
     "ExceptionWindowPropertyType",
     "ExceptionPreset",
+    "HideTitleBarChecked",
     "HideTitleBar",
     "OpaqueTitleBar",
     "ExceptionMatchTitleBarToApplicationColor",
     "ExceptionBorder",
     "BorderSize",
     "PreventApplyOpacityToHeader",
+};
+
+//* corners
+enum KLASSYCOMMON_EXPORT Corner {
+    CornerTopLeft = 0x1,
+    CornerTopRight = 0x2,
+    CornerBottomLeft = 0x4,
+    CornerBottomRight = 0x8,
+    CornersTop = CornerTopLeft | CornerTopRight,
+    CornersBottom = CornerBottomLeft | CornerBottomRight,
+    CornersLeft = CornerTopLeft | CornerBottomLeft,
+    CornersRight = CornerTopRight | CornerBottomRight,
+    AllCorners = CornerTopLeft | CornerTopRight | CornerBottomLeft | CornerBottomRight,
+};
+
+Q_DECLARE_FLAGS(Corners, Corner)
+
+//* sides
+enum KLASSYCOMMON_EXPORT Side {
+    SideLeft = 0x1,
+    SideTop = 0x2,
+    SideRight = 0x4,
+    SideBottom = 0x8,
+    AllSides = SideLeft | SideTop | SideRight | SideBottom,
+};
+
+Q_DECLARE_FLAGS(Sides, Side)
+
+enum class TaskManagerType {
+    IconsAndTextTaskManager,
+    IconsOnlyTaskManager,
+    WindowList,
 };
 
 // KDECORATION-------------------------------------------------------------
@@ -175,7 +252,7 @@ using ScopedPointer = QScopedPointer<T, QScopedPointerPodDeleter>;
 //@}
 
 //* animation mode
-enum BREEZECOMMON_EXPORT AnimationMode {
+enum KLASSYCOMMON_EXPORT AnimationMode {
     AnimationNone = 0,
     AnimationHover = 0x1,
     AnimationFocus = 0x2,
@@ -185,34 +262,8 @@ enum BREEZECOMMON_EXPORT AnimationMode {
 
 Q_DECLARE_FLAGS(AnimationModes, AnimationMode)
 
-//* corners
-enum BREEZECOMMON_EXPORT Corner {
-    CornerTopLeft = 0x1,
-    CornerTopRight = 0x2,
-    CornerBottomLeft = 0x4,
-    CornerBottomRight = 0x8,
-    CornersTop = CornerTopLeft | CornerTopRight,
-    CornersBottom = CornerBottomLeft | CornerBottomRight,
-    CornersLeft = CornerTopLeft | CornerBottomLeft,
-    CornersRight = CornerTopRight | CornerBottomRight,
-    AllCorners = CornerTopLeft | CornerTopRight | CornerBottomLeft | CornerBottomRight,
-};
-
-Q_DECLARE_FLAGS(Corners, Corner)
-
-//* sides
-enum BREEZECOMMON_EXPORT Side {
-    SideLeft = 0x1,
-    SideTop = 0x2,
-    SideRight = 0x4,
-    SideBottom = 0x8,
-    AllSides = SideLeft | SideTop | SideRight | SideBottom,
-};
-
-Q_DECLARE_FLAGS(Sides, Side)
-
 //* checkbox state
-enum BREEZECOMMON_EXPORT CheckBoxState {
+enum KLASSYCOMMON_EXPORT CheckBoxState {
     CheckOff,
     CheckPartial,
     CheckOn,
@@ -220,14 +271,14 @@ enum BREEZECOMMON_EXPORT CheckBoxState {
 };
 
 //* radio button state
-enum BREEZECOMMON_EXPORT RadioButtonState {
+enum KLASSYCOMMON_EXPORT RadioButtonState {
     RadioOff,
     RadioOn,
     RadioAnimated,
 };
 
 //* arrow orientation
-enum BREEZECOMMON_EXPORT ArrowOrientation {
+enum KLASSYCOMMON_EXPORT ArrowOrientation {
     ArrowNone,
     ArrowUp,
     ArrowDown,
@@ -236,6 +287,6 @@ enum BREEZECOMMON_EXPORT ArrowOrientation {
 };
 }
 
-Q_DECLARE_OPERATORS_FOR_FLAGS(Breeze::AnimationModes)
-Q_DECLARE_OPERATORS_FOR_FLAGS(Breeze::Corners)
-Q_DECLARE_OPERATORS_FOR_FLAGS(Breeze::Sides)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Klassy::AnimationModes)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Klassy::Corners)
+Q_DECLARE_OPERATORS_FOR_FLAGS(Klassy::Sides)

@@ -13,7 +13,6 @@
 #include "breezesettings.h"
 #include "colortools.h"
 #include "decorationcolors.h"
-#include "kdecorationglobals.h"
 
 #include <KDecoration3/DecoratedWindow>
 #include <KDecoration3/Decoration>
@@ -33,13 +32,16 @@ class DecorationButton;
 class DecorationButtonGroup;
 }
 
-namespace Breeze
+namespace Klassy
 {
 
 enum struct ButtonBackgroundType {
     Small,
     FullHeight,
 };
+
+extern Side g_taskManagerSide;
+extern TaskManagerType g_taskManagerType;
 
 class Decoration : public KDecoration3::Decoration
 {
@@ -65,7 +67,7 @@ public:
     }
 
     //* caption height
-    qreal captionHeight(const bool nextState, qreal scaledTitleBarTopMargin, qreal scaledTitleBarBottomMargin) const;
+    qreal captionHeight() const;
 
     //*@name active state change animation
     //@{
@@ -120,26 +122,65 @@ public:
     {
         return m_systemScaleFactorX11;
     }
+    qreal scaledTitleBarRightMargin(const bool nextScale) const
+    {
+        if (isMaximizedHorizontally()) {
+            return nextScale ? m_scaledTitleBarRightMarginMaximizedHorizontallyNext : m_scaledTitleBarRightMarginMaximizedHorizontally;
+        } else {
+            return nextScale ? m_scaledTitleBarRightMarginNext : m_scaledTitleBarRightMargin;
+        }
+    }
+
+    qreal scaledTitleBarLeftMargin(const bool nextScale) const
+    {
+        if (isMaximizedHorizontally()) {
+            return nextScale ? m_scaledTitleBarLeftMarginMaximizedHorizontallyNext : m_scaledTitleBarLeftMarginMaximizedHorizontally;
+        } else {
+            return nextScale ? m_scaledTitleBarLeftMarginNext : m_scaledTitleBarLeftMargin;
+        }
+    }
     ButtonBackgroundType buttonBackgroundType()
     {
         return m_buttonBackgroundType;
     }
-    qreal smallButtonPaddedSize()
+    qreal scaledSmallButtonPaddedSize()
     {
-        return m_smallButtonPaddedSize;
+        return m_scaledSmallButtonPaddedSize;
     }
-    qreal iconSize()
+    qreal scaledIconSize()
     {
-        return m_iconSize;
+        return m_scaledIconSize;
     }
-    qreal smallButtonBackgroundSize()
+    qreal scaledSmallButtonBackgroundSize()
     {
-        return m_smallButtonBackgroundSize;
+        return m_scaledSmallButtonBackgroundSize;
     }
     qreal scaledCornerRadius()
     {
         return m_scaledCornerRadius;
     }
+
+    qreal scaledButtonSpacingLeft()
+    {
+        return m_scaledButtonSpacingLeft;
+    }
+
+    qreal scaledButtonSpacingRight()
+    {
+        return m_scaledButtonSpacingRight;
+    }
+
+    qreal scaledTitleBarTopMargin(const bool nextScale) const
+    {
+        return nextScale ? m_scaledTitleBarTopMarginNext : m_scaledTitleBarTopMargin;
+    }
+
+    qreal scaledTitleSidePadding(const bool nextScale) const
+    {
+        return nextScale ? m_scaledTitleSidePaddingNext : m_scaledTitleSidePadding;
+    }
+
+    qreal scaledTitleBarSeparatorHeight(const bool nextScale) const;
 
     qreal smallSpacing()
     {
@@ -151,6 +192,11 @@ public:
         return m_x11Scale;
     }
 
+    bool isRightToLeft()
+    {
+        return m_isRightToLeft;
+    }
+
     KDecoration3::DecorationButtonGroup *leftButtons()
     {
         return m_leftButtons;
@@ -159,6 +205,16 @@ public:
     KDecoration3::DecorationButtonGroup *rightButtons()
     {
         return m_rightButtons;
+    }
+
+    bool leftButtonsVisible()
+    {
+        return m_leftButtonsVisible;
+    }
+
+    bool rightButtonsVisible()
+    {
+        return m_rightButtonsVisible;
     }
 
     QVariantAnimation *activeStateChangeAnimation()
@@ -181,11 +237,7 @@ Q_SIGNALS:
     void buttonUnisonHoveredChanged(bool); // for unison hovering
 
 public Q_SLOTS:
-#if QT_VERSION >= QT_VERSION_CHECK(6, 0, 0)
     bool init() override;
-#else
-    void init() override;
-#endif
     void setButtonUnisonHovered(bool value);
 
 private Q_SLOTS:
@@ -200,6 +252,7 @@ private Q_SLOTS:
     void generateDecorationColorsOnClientPaletteUpdate(const QPalette &clientPalette);
     void generateDecorationColorsOnDecorationColorSettingsUpdate(QByteArray uuid);
     void generateDecorationColorsOnSystemColorSettingsUpdate(QByteArray uuid);
+    void updateTaskManagerTypeAndSide(QByteArray uuid = QByteArray());
     void recalculateBorders();
     void updateOpaque();
     void updateBlur();
@@ -215,7 +268,7 @@ private Q_SLOTS:
     {
         updateShadow(false, true);
     }
-    void onTabletModeChanged(bool mode);
+    void updateScale();
     void updateNextScale();
 
 protected:
@@ -224,40 +277,40 @@ protected:
 
 private:
     //* return the rect in which caption will be drawn
-    QPair<QRectF, Qt::Alignment> captionRect(bool nextState) const;
+    QPair<QRectF, Qt::Alignment> captionRect() const;
 
     void reconfigureMain(const bool noUpdateShadow = false);
     void updateDecorationColors(const QPalette &clientPalette, QByteArray uuid = "");
     void createButtons();
-    void calculateWindowShape(bool trimForBlurPath = false);
+    void calculateWindowShape();
     void calculateTitleBarShape();
     void paintTitleBar(QPainter *painter, const QRectF &repaintRegion);
-    void updateShadow(const bool forceUpdateCache = false, bool noCache = false, const bool isWindowOutlineOverride = false);
-    std::shared_ptr<KDecoration3::DecorationShadow> createShadowObject(QColor shadowColor, const bool isWindowOutlineOverride = false);
+    void updateShadow(const bool forceUpdateCache = false, bool noCache = false);
+    std::shared_ptr<KDecoration3::DecorationShadow> createShadowObject(QColor shadowColor);
+    void updateWindowOutline(bool override = false);
     void setScaledCornerRadius();
+    void setScaledTitleBarMargins(const bool nextScale);
+
+    //* icon + padding sizes
+    void setScaledIconSizes(const bool nextScale);
+
+    void setScaledButtonDimensions();
 
     //*@name border size
     //@{
-    qreal borderSize(bool bottom, qreal scale) const;
+    void setScaledBorderSizes(const bool nextScale);
     inline bool hasBorders() const;
     inline bool hasNoBorders() const;
     inline bool hasNoSideBorders() const;
+
+    inline bool windowOutlineNone() const;
     //@}
 
-    void scaledTitleBarTopBottomMargins(qreal scale,
-                                        qreal &scaledTitleBarTopMargin,
-                                        qreal &scaledTitleBarBottomMargin,
-                                        qreal &scaledIntegratedRoundedRectangleBottomPadding) const;
-    void scaledTitleBarSideMargins(qreal scale, qreal &scaledTitleBarLeftMargin, qreal &scaledTitleBarRightMargin) const;
     bool isOpaqueTitleBar();
-    qreal titleBarSeparatorHeight(qreal scale) const;
     qreal devicePixelRatio(QPainter *painter) const;
 
-    //* icon + padding sizes
-    void calculateIconSizes();
-
     //* override thin window outline colour from button colour animation update
-    void updateOverrideOutlineFromButtonAnimationState();
+    void updateOverrideWindowOutlineFromButtonAnimationState();
 
     //* calculates and sets m_windowOutline
     void setWindowOutlineColor();
@@ -266,11 +319,14 @@ private:
 
     static KSharedConfig::Ptr s_kdeGlobalConfig;
     InternalSettingsPtr m_internalSettings;
+    bool m_isRightToLeft = false;
     KDecoration3::DecorationButtonGroup *m_leftButtons = nullptr;
     KDecoration3::DecorationButtonGroup *m_rightButtons = nullptr;
+    bool m_leftButtonsVisible = false;
+    bool m_rightButtonsVisible = false;
 
-    //* Whether the paint() method is active
-    bool m_painting = false;
+    TaskManagerType m_taskManagerType = TaskManagerType::IconsAndTextTaskManager;
+    Side m_taskManagerSide = SideBottom;
 
     //* Object to return decoration palette colours
     std::unique_ptr<DecorationColors> m_decorationColors;
@@ -280,7 +336,7 @@ private:
     //* shadow animation
     QVariantAnimation *m_shadowAnimation;
     //*window outline animation when "Colourize with highlighted button'a colour ticked"
-    QVariantAnimation *m_overrideOutlineFromButtonAnimation;
+    QVariantAnimation *m_overrideWindowOutlineFromButtonAnimation;
 
     //* active state change animation opacity
     qreal m_opacity = 0;
@@ -289,10 +345,41 @@ private:
     //* overridden thin window outline change animation progress
     qreal m_overrideOutlineAnimationProgress = 0;
 
-    //* frame corner radius, scaled according to smallspacing
+    //* frame corner radius, scaled for x11
     qreal m_scaledCornerRadius = 3.0;
 
-    bool m_tabletMode = false;
+    //* border sizes, scaled for x11, snapped
+    qreal m_scaledBorderLeftRight = 0;
+    qreal m_scaledBorderLeftRightNext = 0;
+    qreal m_scaledBorderBottom = 0;
+    qreal m_scaledBorderBottomNext = 0;
+
+    //* titebar margins, scaled for x11, snapped
+    qreal m_scaledIntegratedRoundedRectangleBottomPadding = 0;
+    qreal m_scaledIntegratedRoundedRectangleBottomPaddingNext = 0;
+    qreal m_scaledTitleBarTopMargin = 0;
+    qreal m_scaledTitleBarTopMarginNext = 0;
+    qreal m_scaledTitleBarBottomMargin = 0;
+    qreal m_scaledTitleBarBottomMarginNext = 0;
+    qreal m_scaledTitleBarLeftMargin = 0;
+    qreal m_scaledTitleBarLeftMarginNext = 0;
+    qreal m_scaledTitleBarRightMargin = 0;
+    qreal m_scaledTitleBarRightMarginNext = 0;
+    qreal m_scaledTitleBarLeftMarginMaximizedHorizontally = 0;
+    qreal m_scaledTitleBarLeftMarginMaximizedHorizontallyNext = 0;
+    qreal m_scaledTitleBarRightMarginMaximizedHorizontally = 0;
+    qreal m_scaledTitleBarRightMarginMaximizedHorizontallyNext = 0;
+    qreal m_scaledTitleBarSeparatorHeight = 0;
+    qreal m_scaledTitleBarSeparatorHeightNext = 0;
+    qreal m_scaledTitleSidePadding = 0;
+    qreal m_scaledTitleSidePaddingNext = 0;
+
+    //* button dimensions, scaled for x11, snapped
+    qreal m_scaledButtonSpacingLeft = 0;
+    qreal m_scaledButtonSpacingRight = 0;
+    qreal m_scaledButtonWidthMarginLeft = 0;
+    qreal m_scaledButtonWidthMarginRight = 0;
+
     bool m_darkTheme = false;
 
     //* Rectangular area of titlebar without clipped corners
@@ -302,7 +389,6 @@ private:
     QPainterPath m_titleBarPath = QPainterPath();
     //* Exact window path, with clipped rounded corners
     QPainterPath m_windowPath = QPainterPath();
-    QPainterPath m_windowPathTrimmedForBlur = QPainterPath();
 
     qreal m_systemScaleFactorX11 = 1.0;
     qreal m_x11Scale = 1.0;
@@ -310,9 +396,12 @@ private:
     qreal m_gridUnit = 10.0;
 
     ButtonBackgroundType m_buttonBackgroundType = ButtonBackgroundType::Small;
-    qreal m_smallButtonPaddedSize = 20;
-    qreal m_iconSize = 18;
-    qreal m_smallButtonBackgroundSize = 18;
+    qreal m_scaledSmallButtonPaddedSize = 0;
+    qreal m_scaledSmallButtonPaddedSizeNext = 0;
+    qreal m_scaledSmallButtonBackgroundSize = 0;
+    qreal m_scaledSmallButtonBackgroundSizeNext = 0;
+    qreal m_scaledIconSize = 0;
+    qreal m_scaledIconSizeNext = 0;
 
     bool m_colorSchemeHasHeaderColor = true;
     bool m_toolsAreaWillBeDrawn = true;
@@ -355,6 +444,19 @@ bool Decoration::hasNoSideBorders() const
     } else {
         return settings()->borderSize() == KDecoration3::BorderSize::NoSides;
     }
+}
+
+bool Decoration::windowOutlineNone() const
+{
+    auto c = window();
+
+    // determine when a window outline does not need to be drawn (even when set to none, sometimes needs to be drawn if there is an animation)
+    return ((m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::None
+             && m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::None)
+            || (m_animation->state() != QAbstractAnimation::Running
+                && ((c->isActive() && m_internalSettings->windowOutlineStyle(true) == InternalSettings::EnumWindowOutlineStyle::None)
+                    || (!c->isActive() && m_internalSettings->windowOutlineStyle(false) == InternalSettings::EnumWindowOutlineStyle::None))))
+        && (!(c->isKeepAbove() && m_internalSettings->colorizeWindowOutlineWithButton()));
 }
 
 bool Decoration::isMaximized() const
@@ -404,13 +506,15 @@ bool Decoration::isBottomEdge() const
 
 bool Decoration::hideTitleBar() const
 {
+    if (!m_internalSettings->hideTitleBarChecked()) {
+        return false;
+    }
+
     bool hide = false;
     auto c = window();
 
     switch (m_internalSettings->hideTitleBar()) {
     default:
-    case InternalSettings::EnumHideTitleBar::Never:
-        break;
     case InternalSettings::EnumHideTitleBar::Always:
         hide = !c->isShaded();
         break;
@@ -429,4 +533,5 @@ bool Decoration::hideTitleBar() const
     }
     return hide;
 }
-} // end Breeze namespace
+
+} // end Klassy namespace

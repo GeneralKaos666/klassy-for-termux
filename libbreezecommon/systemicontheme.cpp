@@ -9,7 +9,7 @@
 #include <KIconLoader>
 #include <QIcon>
 
-namespace Breeze
+namespace Klassy
 {
 
 void SystemIconTheme::paintIconFromSystemTheme(QString iconName)
@@ -97,6 +97,11 @@ void SystemIconTheme::systemIconNames(DecorationButtonType type, QString &system
 
     case DecorationButtonType::ContextHelp:
         systemIconName = isSystemIconNameAvailable(QStringLiteral("help-contextual-symbolic"), QStringLiteral("help-contextual"));
+        systemIconCheckedName = systemIconName;
+        break;
+
+    case DecorationButtonType::ExcludeFromCapture:
+        systemIconName = isSystemIconNameAvailable(QStringLiteral("view-private-symbolic"), QStringLiteral("view-private"));
         systemIconCheckedName = systemIconName;
         break;
 

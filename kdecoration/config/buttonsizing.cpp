@@ -9,7 +9,7 @@
 #include "dbusmessages.h"
 #include "presetsmodel.h"
 
-namespace Breeze
+namespace Klassy
 {
 
 ButtonSizing::ButtonSizing(KSharedConfig::Ptr config, KSharedConfig::Ptr presetsConfig, QObject *parent)
@@ -66,7 +66,6 @@ ButtonSizing::ButtonSizing(KSharedConfig::Ptr config, KSharedConfig::Ptr presets
     connect(m_ui.fullHeightButtonSpacingRight, SIGNAL(valueChanged(int)), SLOT(fullHeightButtonSpacingRightChanged()), Qt::ConnectionType::DirectConnection);
 
     connect(m_ui.spacerButtonWidthRelative, &QSpinBox::valueChanged, this, &ButtonSizing::updateChanged, Qt::ConnectionType::DirectConnection);
-    connect(m_ui.scaleTouchMode, &QSpinBox::valueChanged, this, &ButtonSizing::updateChanged, Qt::ConnectionType::DirectConnection);
 
     connect(m_ui.buttonBox->button(QDialogButtonBox::RestoreDefaults), &QAbstractButton::clicked, this, &ButtonSizing::defaults);
     connect(m_ui.buttonBox->button(QDialogButtonBox::Reset), &QAbstractButton::clicked, this, &ButtonSizing::load);
@@ -105,7 +104,6 @@ void ButtonSizing::loadMain(const bool assignUiValuesOnly)
     m_ui.buttonCustomCornerRadius->setValue(m_internalSettings->buttonCustomCornerRadius());
 
     m_ui.spacerButtonWidthRelative->setValue(m_internalSettings->spacerButtonWidthRelative());
-    m_ui.scaleTouchMode->setValue(m_internalSettings->scaleTouchMode());
 
     setVisibleUiElements(); // needs to be at the end of load to get the correct value of m_ui.buttonCornerRadius
 
@@ -124,21 +122,27 @@ void ButtonSizing::setVisibleUiElements()
     int buttonShape = static_cast<ConfigWidget *>(m_parent)->currentButtonShape();
 
     switch (buttonShape) {
-    case InternalSettings::EnumButtonShape::ShapeFullHeightRectangle:
-    case InternalSettings::EnumButtonShape::ShapeFullHeightRoundedRectangle:
+    case InternalSettings::EnumButtonShape::FullHeightRectangle:
+    case InternalSettings::EnumButtonShape::FullHeightRoundedRectangle:
 
-        setWindowTitle(i18n("Button Sizing & Spacing - Klassy Settings"));
+        setWindowTitle(i18n("Button Sizing & Spacing — Klassy Settings"));
         m_ui.groupBox->setTitle(i18n("Full-height Rectangle Sizing && Spacing"));
 
         m_ui.scaleBackgroundPercentLabel->setVisible(false);
         m_ui.scaleBackgroundPercent->setVisible(false);
 
         m_ui.fullHeightButtonWidthMarginLeftLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonWidthMarginLeftLabel->setText(i18n("Right-hand buttons'\n:Width margins"));
+        }
         m_ui.fullHeightButtonWidthMarginLeft->setVisible(true);
         m_ui.fullHeightButtonWidthMarginLeftLine->setVisible(true);
         m_ui.lockFullHeightButtonWidthMargins->setVisible(true);
         m_ui.fullHeightButtonWidthMarginRightLine->setVisible(true);
         m_ui.fullHeightButtonWidthMarginRightLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonWidthMarginRightLabel->setText(i18n("Left-hand buttons'\n:Width margins"));
+        }
         m_ui.fullHeightButtonWidthMarginRight->setVisible(true);
 
         m_ui.closeFullHeightButtonWidthMarginRelative->setVisible(true);
@@ -147,10 +151,16 @@ void ButtonSizing::setVisibleUiElements()
         m_ui.closeFullHeightButtonWidthMarginRelativeLayout->invalidate();
 
         m_ui.fullHeightButtonSpacingLeftLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonSpacingLeftLabel->setText(i18n("Spacing between\n:Right-hand buttons"));
+        }
         m_ui.fullHeightButtonSpacingLeft->setVisible(true);
         m_ui.fullHeightButtonSpacingLeftLine->setVisible(true);
         m_ui.lockFullHeightButtonSpacingLeftRight->setVisible(true);
         m_ui.fullHeightButtonSpacingRightLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonSpacingRightLabel->setText(i18n("Spacing between\n:Left-hand buttons"));
+        }
         m_ui.fullHeightButtonSpacingRight->setVisible(true);
         m_ui.fullHeightButtonSpacingRightLine->setVisible(true);
 
@@ -170,22 +180,30 @@ void ButtonSizing::setVisibleUiElements()
 
         m_ui.verticalSpacer_2->changeSize(20, 40, QSizePolicy::Fixed, QSizePolicy::Expanding);
         m_ui.verticalSpacer_3->changeSize(20, 40, QSizePolicy::Fixed, QSizePolicy::Expanding);
+        setMinimumWidth(650);
+        setMinimumHeight(625);
         break;
 
-    case InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle:
-    case InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped:
-        setWindowTitle(i18n("Button Sizing & Spacing - Klassy Settings"));
+    case InternalSettings::EnumButtonShape::IntegratedRoundedRectangle:
+    case InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped:
+        setWindowTitle(i18n("Button Sizing & Spacing — Klassy Settings"));
         m_ui.groupBox->setTitle(i18n("Integrated Rounded Rectangle Sizing && Spacing"));
 
         m_ui.scaleBackgroundPercentLabel->setVisible(false);
         m_ui.scaleBackgroundPercent->setVisible(false);
 
         m_ui.fullHeightButtonWidthMarginLeftLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonWidthMarginLeftLabel->setText(i18n("Right-hand buttons'\n:Width margins"));
+        }
         m_ui.fullHeightButtonWidthMarginLeft->setVisible(true);
         m_ui.fullHeightButtonWidthMarginLeftLine->setVisible(true);
         m_ui.lockFullHeightButtonWidthMargins->setVisible(true);
         m_ui.fullHeightButtonWidthMarginRightLine->setVisible(true);
         m_ui.fullHeightButtonWidthMarginRightLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonWidthMarginRightLabel->setText(i18n("Left-hand buttons'\n:Width margins"));
+        }
         m_ui.fullHeightButtonWidthMarginRight->setVisible(true);
 
         m_ui.closeFullHeightButtonWidthMarginRelative->setVisible(true);
@@ -194,10 +212,16 @@ void ButtonSizing::setVisibleUiElements()
         m_ui.closeFullHeightButtonWidthMarginRelativeLayout->invalidate();
 
         m_ui.fullHeightButtonSpacingLeftLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonSpacingLeftLabel->setText(i18n("Spacing between\n:Right-hand buttons"));
+        }
         m_ui.fullHeightButtonSpacingLeft->setVisible(true);
         m_ui.fullHeightButtonSpacingLeftLine->setVisible(true);
         m_ui.lockFullHeightButtonSpacingLeftRight->setVisible(true);
         m_ui.fullHeightButtonSpacingRightLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.fullHeightButtonSpacingRightLabel->setText(i18n("Spacing between\n:Left-hand buttons"));
+        }
         m_ui.fullHeightButtonSpacingRight->setVisible(true);
         m_ui.fullHeightButtonSpacingRightLine->setVisible(true);
 
@@ -217,10 +241,12 @@ void ButtonSizing::setVisibleUiElements()
 
         m_ui.verticalSpacer_2->changeSize(20, 40, QSizePolicy::Fixed, QSizePolicy::Expanding);
         m_ui.verticalSpacer_3->changeSize(20, 40, QSizePolicy::Fixed, QSizePolicy::Expanding);
+        setMinimumWidth(650);
+        setMinimumHeight(700);
         break;
 
     default:
-        setWindowTitle(i18n("Button Size & Spacing - Klassy Settings"));
+        setWindowTitle(i18n("Button Size & Spacing — Klassy Settings"));
         m_ui.groupBox->setTitle(i18n("Button Size && Spacing"));
 
         m_ui.scaleBackgroundPercentLabel->setVisible(true);
@@ -248,10 +274,16 @@ void ButtonSizing::setVisibleUiElements()
         m_ui.fullHeightButtonSpacingRightLine->setVisible(false);
 
         m_ui.buttonSpacingLeftLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.buttonSpacingLeftLabel->setText(i18n("Spacing between\n:Right-hand buttons"));
+        }
         m_ui.buttonSpacingLeft->setVisible(true);
         m_ui.buttonSpacingLeftLine->setVisible(true);
         m_ui.lockButtonSpacingLeftRight->setVisible(true);
         m_ui.buttonSpacingRightLabel->setVisible(true);
+        if (static_cast<ConfigWidget *>(m_parent)->isRightToLeft()) {
+            m_ui.buttonSpacingRightLabel->setText(i18n("Spacing between\n:Left-hand buttons"));
+        }
         m_ui.buttonSpacingRight->setVisible(true);
         m_ui.buttonSpacingRightLine->setVisible(true);
 
@@ -263,13 +295,17 @@ void ButtonSizing::setVisibleUiElements()
 
         m_ui.verticalSpacer_2->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Fixed);
         m_ui.verticalSpacer_3->changeSize(0, 0, QSizePolicy::Fixed, QSizePolicy::Fixed);
+
+        setMinimumWidth(650);
+        setMinimumHeight(300);
+        break;
     }
 
     // set corner radius options
-    if (buttonShape == InternalSettings::EnumButtonShape::ShapeFullHeightRoundedRectangle
-        || buttonShape == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangle
-        || buttonShape == InternalSettings::EnumButtonShape::ShapeIntegratedRoundedRectangleGrouped
-        || buttonShape == InternalSettings::EnumButtonShape::ShapeSmallRoundedSquare) {
+    if (buttonShape == InternalSettings::EnumButtonShape::FullHeightRoundedRectangle
+        || buttonShape == InternalSettings::EnumButtonShape::IntegratedRoundedRectangle
+        || buttonShape == InternalSettings::EnumButtonShape::IntegratedRoundedRectangleGrouped
+        || buttonShape == InternalSettings::EnumButtonShape::SmallRoundedSquare) {
         m_ui.cornerRadiusIcon->setPixmap(QIcon::fromTheme(QStringLiteral("tool_curve")).pixmap(16, 16));
         m_ui.cornerRadiusIcon->setVisible(true);
         m_ui.cornerRadiusLabel->setVisible(true);
@@ -330,7 +366,6 @@ void ButtonSizing::save(const bool reloadKwinConfig)
     m_internalSettings->setButtonCustomCornerRadius(m_ui.buttonCustomCornerRadius->value());
 
     m_internalSettings->setSpacerButtonWidthRelative(m_ui.spacerButtonWidthRelative->value());
-    m_internalSettings->setScaleTouchMode(m_ui.scaleTouchMode->value());
 
     m_internalSettings->save();
     setChanged(false);
@@ -422,8 +457,6 @@ void ButtonSizing::updateChanged()
         modified = true;
 
     else if (m_ui.spacerButtonWidthRelative->value() != m_internalSettings->spacerButtonWidthRelative())
-        modified = true;
-    else if (m_ui.scaleTouchMode->value() != m_internalSettings->scaleTouchMode())
         modified = true;
 
     setChanged(modified);
